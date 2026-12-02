@@ -950,7 +950,7 @@ footer {
 
 /* ─── Floating Elements ─── */
 #whatsapp-btn {
-  position: fixed; bottom: 90px; right: 24px; z-index: 998;
+  position: fixed; bottom: 24px; left: 24px; right: auto; z-index: 998;
   display: flex; align-items: center; gap: 10px;
   background: linear-gradient(135deg, #25D366, #128C7E);
   color: #fff; font-size: 1.1rem; font-weight: 600;
@@ -971,7 +971,7 @@ footer {
   50% { box-shadow: 0 4px 32px rgba(37,211,102,0.9), 0 0 0 8px rgba(37,211,102,0.15); }
 }
 #whatsapp-tooltip {
-  position: absolute; right: calc(100% + 12px); top: 50%;
+  position: absolute; left: calc(100% + 12px); right: auto; top: 50%;
   transform: translateY(-50%);
   background: var(--surface); border: 1px solid var(--border);
   border-radius: var(--radius-sm);
@@ -983,7 +983,7 @@ footer {
 }
 #whatsapp-btn:hover #whatsapp-tooltip { opacity: 1; visibility: visible; }
 #back-to-top {
-  position: fixed; bottom: 24px; right: 24px; z-index: 998;
+  position: fixed; bottom: 86px; left: 24px; right: auto; z-index: 998;
   width: 44px; height: 44px;
   background: var(--surface);
   border: 1px solid var(--border);
@@ -2489,7 +2489,11 @@ body.light-mode .reel-stage {
   .est-addons-grid { grid-template-columns: 1fr; }
   .case-deliverables-list { grid-template-columns: 1fr; }
   .sticky-cta { padding: 10px 16px; }
-  #whatsapp-btn { bottom: 72px; }
+  #whatsapp-btn { bottom: 18px; left: 16px; right: auto; padding: 12px; border-radius: 50%; }
+  #back-to-top { bottom: 76px; left: 16px; right: auto; }
+  body:has(.sticky-cta) #whatsapp-btn { bottom: 76px; }
+  body:has(.sticky-cta) #back-to-top { bottom: 134px; }
+  footer { padding-bottom: 84px; }
 }
 @media (max-width: 480px) {
   .est-type-grid { grid-template-columns: 1fr; }

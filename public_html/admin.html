@@ -1101,6 +1101,14 @@ function renderAdminOrders(razorpayConfigured) {
     if (o.download_token) {
       actions += '<a href="assets/php/download-theme.php?token='+encodeURIComponent(o.download_token)+'" target="_blank" class="t-btn t-btn-g" style="padding:3px 8px;font-size:.7rem;margin-right:4px">⬇️ ZIP</a>';
     }
+    if (o.customer && o.customer.phone) {
+      var cleanPh = String(o.customer.phone).replace(/\D/g, '');
+      if (cleanPh.length === 10) cleanPh = '91' + cleanPh;
+      if (cleanPh.length >= 10) {
+        var waReply = encodeURIComponent('Hi ' + (o.customer.name || '') + '! Aapka order (' + (o.product || 'Website') + ' · ₹' + (Number(o.amount)||0).toLocaleString('en-IN') + ') receive ho gaya hai. Main Suraj Goswami baat kar raha hoon — hum kaam start kar rahe hain! 🚀');
+        actions += '<a href="https://wa.me/'+encodeURIComponent(cleanPh)+'?text='+waReply+'" target="_blank" rel="noopener noreferrer" class="t-btn t-btn-g" style="padding:3px 8px;font-size:.7rem;margin-right:4px">💬 WA</a>';
+      }
+    }
     actions += '<button class="t-btn t-btn-g" style="padding:3px 8px;font-size:.7rem;color:var(--red)" onclick="updateOrderAction(\''+escHtml(o.id)+'\',\'delete\')">🗑️</button>';
     return '<tr>'+
       '<td style="font-size:.76rem;color:var(--cyan)">'+escHtml(ref)+'</td>'+

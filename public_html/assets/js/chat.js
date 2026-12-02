@@ -87,15 +87,19 @@
   const style = document.createElement('style');
   style.textContent = `
     #sgd-chat-btn {
-      position: fixed; bottom: 24px; right: 24px; z-index: 997;
-      width: 56px; height: 56px; border-radius: 50%;
+      position: fixed; bottom: 24px; right: 20px; z-index: 997;
+      width: 54px; height: 54px; border-radius: 50%;
       background: linear-gradient(135deg, #2563EB, #7C3AED);
       color: #fff; border: none; cursor: pointer;
       display: flex; align-items: center; justify-content: center;
-      font-size: 1.4rem;
+      font-size: 1.35rem;
       box-shadow: 0 4px 20px rgba(37,99,235,0.5);
       transition: all 0.3s ease;
       animation: chatPulse 2.5s infinite;
+    }
+    #sgd-chat-btn.has-tawk {
+      bottom: 92px;
+      right: 20px;
     }
     #sgd-chat-btn:hover { transform: scale(1.1); }
     #sgd-chat-btn.open { animation: none; background: linear-gradient(135deg, #EF4444, #DC2626); font-size:1.1rem; }
@@ -114,8 +118,8 @@
     }
     @keyframes badgePop { from{transform:scale(0)} to{transform:scale(1)} }
     #sgd-chat-window {
-      position: fixed; bottom: 230px; right: 24px; z-index: 996;
-      width: 340px; height: 500px;
+      position: fixed; bottom: 90px; right: 20px; z-index: 999;
+      width: 340px; height: 480px; max-height: calc(100vh - 120px);
       background: var(--surface, #1A2235);
       border: 1px solid rgba(255,255,255,0.08);
       border-radius: 20px;
@@ -126,6 +130,10 @@
       transform-origin: bottom right;
       transition: all 0.3s cubic-bezier(0.4,0,0.2,1);
       overflow: hidden;
+    }
+    #sgd-chat-window.has-tawk {
+      bottom: 158px;
+      max-height: calc(100vh - 180px);
     }
     #sgd-chat-window.open {
       transform: scale(1) translateY(0);
@@ -266,9 +274,11 @@
     body.light-mode .chat-typing { background: #f1f5f9; }
     body.light-mode .chat-typing span { background: #94a3b8; }
     body.light-mode .chat-time { color: #94a3b8; }
-    @media (max-width: 400px) {
-      #sgd-chat-window { width: calc(100vw - 32px); right: 16px; bottom: 90px; }
-      #sgd-chat-btn { right: 16px; }
+    @media (max-width: 768px) {
+      #sgd-chat-window { width: calc(100vw - 32px); right: 16px; bottom: 88px; max-height: calc(100vh - 110px); }
+      #sgd-chat-window.has-tawk { bottom: 154px; max-height: calc(100vh - 176px); }
+      #sgd-chat-btn { right: 16px; bottom: 18px; }
+      #sgd-chat-btn.has-tawk { right: 16px; bottom: 88px; }
     }
   `;
   document.head.appendChild(style);
@@ -328,6 +338,14 @@
   const chatBody   = document.getElementById('sgd-chat-body');
   const chatInput  = document.getElementById('sgd-chat-input');
   const badge      = document.getElementById('sgd-chat-badge');
+
+  function syncTawkOffset() {
+    const hasTawk = Boolean(window.Tawk_API || document.querySelector('script[src*="tawk.to"]'));
+    chatBtn.classList.toggle('has-tawk', hasTawk);
+    chatWindow.classList.toggle('has-tawk', hasTawk);
+  }
+  syncTawkOffset();
+  window.addEventListener('DOMContentLoaded', syncTawkOffset);
 
   // ─── HELPERS ─────────────────────────────────────────────
   function addMsg(text, type = 'bot') {

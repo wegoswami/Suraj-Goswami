@@ -377,8 +377,8 @@ document.addEventListener('DOMContentLoaded', () => {
       img: 'assets/images/earthvasi-preview.jpg',
       alt: 'EarthVasi PC and Android AI Assistant UI preview',
       tag: 'OWN PRODUCT · PC & ANDROID AI',
-      urlText: 'Explore EarthVasi & AI Tools',
-      urlHref: 'ai-tools.html',
+      urlText: 'earthvasi.com',
+      urlHref: 'https://earthvasi.com/',
       title: 'EarthVasi — Offline-First Hindi, English & Hinglish AI Assistant',
       desc: 'Friendly animated companion across 35 characters on Windows and Android. Handles reminders, expenses, PC cleanup, live news, and screen agent tasks.',
       spec1Label: 'Characters',
@@ -504,10 +504,10 @@ document.addEventListener('DOMContentLoaded', () => {
     earthvasi: {
       category: 'Own Product · Windows & Android AI',
       title: 'EarthVasi — Personal AI Assistant',
-      urlLabel: 'surajgoswami.pro/ai-tools',
-      url: 'ai-tools.html',
-      secondaryLabel: 'Full Portfolio Details',
-      secondaryUrl: 'portfolio.html',
+      urlLabel: 'https://earthvasi.com/',
+      url: 'https://earthvasi.com/',
+      secondaryLabel: 'AI Tools & Showcase',
+      secondaryUrl: 'ai-tools.html',
       summary: 'Built from the ground up in Gaya, Bihar as an offline-first animated desktop and Android companion supporting Hindi, English, and Hinglish natural speech.',
       deliverables: [
         '35 animated companion character states',
@@ -818,14 +818,30 @@ document.addEventListener('DOMContentLoaded', () => {
       }
 
       const summaryText = `Project Estimate: ${sol.name}, ${state.pages} pages, Speed: ${state.speed}, Add-ons: ${selectedAddonNames.join(', ') || 'None'}, Total: ${fmt(totalInr)} (${days}-${days + 3} days)`;
+      const nameVal = (document.getElementById('est-client-name')?.value || '').trim();
+      const contactVal = (document.getElementById('est-client-contact')?.value || '').trim();
+      const payParams = new URLSearchParams({
+        plan: sol.name,
+        amount: String(Math.round(totalInr)),
+        mode: 'advance',
+        note: `${state.pages} pages · ${selectedAddonNames.join(', ') || 'Standard'} (${state.speed})`,
+      });
+      if (nameVal) payParams.set('name', nameVal);
+      if (contactVal) {
+        if (contactVal.includes('@')) payParams.set('email', contactVal);
+        else payParams.set('phone', contactVal);
+      }
+      const advInr = Math.max(100, Math.round(totalInr * 0.5));
       if (waQuoteBtn) {
         waQuoteBtn.href = `https://wa.me/917289056643?text=${encodeURIComponent('Hi Suraj! ' + summaryText)}`;
       }
       if (payQuoteBtn) {
-        payQuoteBtn.href = `payment.html?plan=${encodeURIComponent(sol.name)}&amount=${Math.round(totalInr)}`;
+        payQuoteBtn.href = `payment.html?${payParams.toString()}`;
+        payQuoteBtn.textContent = `Book (50% Adv: ₹${advInr.toLocaleString('en-IN')}) →`;
       }
       estRoot.dataset.summary = summaryText;
       estRoot.dataset.totalFmt = fmt(totalInr);
+      estRoot.dataset.totalInr = String(Math.round(totalInr));
       estRoot.dataset.solution = sol.name;
     };
 
@@ -875,6 +891,11 @@ document.addEventListener('DOMContentLoaded', () => {
       });
     });
 
+    ['est-client-name', 'est-client-contact'].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.addEventListener('input', renderEstimator);
+    });
+
     if (quoteForm) {
       quoteForm.addEventListener('submit', async (e) => {
         e.preventDefault();
@@ -906,17 +927,38 @@ document.addEventListener('DOMContentLoaded', () => {
         try {
           const res = await fetch('assets/php/save-lead.php', { method: 'POST', body });
           const json = await res.json();
+          renderEstimator();
           if (quoteFeedback) {
             quoteFeedback.style.display = 'block';
-            quoteFeedback.textContent = json.success
-              ? 'Proposal request saved! Suraj will reach out within a few hours — or tap WhatsApp below for instant reply.'
-              : 'Request received. Tap WhatsApp below for immediate confirmation.';
+            const payHref = payQuoteBtn ? payQuoteBtn.href : 'payment.html?mode=advance';
+            const waHref = waQuoteBtn ? waQuoteBtn.href : 'https://wa.me/917289056643';
+            quoteFeedback.textContent = '';
+            const msgNode = document.createElement('div');
+            msgNode.textContent = json.success
+              ? 'Quote saved! Lock your build slot today or message Suraj on WhatsApp:'
+              : 'Estimate ready! Tap below to lock your slot or chat on WhatsApp:';
+            const linkRow = document.createElement('div');
+            linkRow.style.cssText = 'display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;';
+            const aPay = document.createElement('a');
+            aPay.href = payHref;
+            aPay.className = 'btn btn-sm btn-primary';
+            aPay.textContent = 'Book 50% Advance →';
+            const aWa = document.createElement('a');
+            aWa.href = waHref;
+            aWa.target = '_blank';
+            aWa.rel = 'noopener';
+            aWa.className = 'btn btn-sm btn-wa';
+            aWa.textContent = 'Send on WhatsApp ↗';
+            linkRow.appendChild(aPay);
+            linkRow.appendChild(aWa);
+            quoteFeedback.appendChild(msgNode);
+            quoteFeedback.appendChild(linkRow);
           }
           quoteForm.reset();
         } catch {
           if (quoteFeedback) {
             quoteFeedback.style.display = 'block';
-            quoteFeedback.textContent = 'Saved — tap WhatsApp below to send your configuration directly.';
+            quoteFeedback.textContent = 'Saved — tap WhatsApp or Book (50% Advance) below to proceed.';
           }
         }
         if (submitEl) {

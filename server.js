@@ -27,6 +27,7 @@ const PORT = Number(process.env.PORT) || 3000;
 const HOST = '0.0.0.0';
 const MERCHANT_UPI_ID = 'suraj1461997-3@okhdfcbank';
 const MERCHANT_NAME = 'Suraj Goswami Digital';
+const OWNER_WHATSAPP_NUMBER = '917289056643';
 
 // Private secrets read strictly from process.env (ephemeral signing key fallback for sessions)
 const SESSION_SECRET = process.env.SESSION_SECRET || crypto.randomBytes(32).toString('hex');
@@ -271,6 +272,7 @@ function resolveInsideDir(baseDir, targetRelativePath) {
 // ─── Admin Authentication Routes (Server-Side Verified) ──────────────────────
 
 app.get('/api/admin/status', (req, res) => {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
   const configured = Boolean(ADMIN_PASSWORD_ENV || adminAuthStore.passwordHash);
   return res.json({ configured });
 });
@@ -360,21 +362,12 @@ app.post('/api/admin/change-password', requireAdminAuth, (req, res) => {
 });
 
 // ─── Public Payment Config & UPI Helpers ─────────────────────────────────────
-app.get('/api/payment-config', (req, res) => {
-  return res.json({
-    keyId: RAZORPAY_KEY_ID || '',
-    configured: Boolean(RAZORPAY_KEY_ID && RAZORPAY_KEY_SECRET),
-    upiId: MERCHANT_UPI_ID,
-    merchantName: MERCHANT_NAME,
-  });
-});
-
-app.get('/api/upi-qr', async (req, res) => {
-  const rawAmount = parseFloat(String(req.query?.amount || '0'));
+function buildUpiUri(amountVal, noteVal) {
+  const rawAmount = parseFloat(String(amountVal || '0'));
   const amount = Number.isFinite(rawAmount) && rawAmount >= 1 && rawAmount <= 1000000
     ? Math.round(rawAmount * 100) / 100
     : 0;
-  const noteRaw = sanitizeInput(req.query?.note || req.query?.plan || 'Service Payment').slice(0, 60);
+  const noteRaw = sanitizeInput(noteVal || 'Service Payment').slice(0, 60);
 
   const params = new URLSearchParams({
     pa: MERCHANT_UPI_ID,
@@ -385,23 +378,149 @@ app.get('/api/upi-qr', async (req, res) => {
   if (amount > 0) {
     params.set('am', String(amount));
   }
-  const upiUri = `upi://pay?${params.toString()}`;
+  return `upi://pay?${params.toString()}`;
+}
 
+app.get('/api/payment-config', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+  let defaultQrDataUrl = '';
   try {
-    const svg = await QRCode.toString(upiUri, {
-      type: 'svg',
+    defaultQrDataUrl = await QRCode.toDataURL(buildUpiUri(4999, 'Starter Website'), {
+      width: 240,
       margin: 2,
-      width: 220,
       errorCorrectionLevel: 'M',
       color: { dark: '#0B1220', light: '#FFFFFF' },
     });
-    res.setHeader('Content-Type', 'image/svg+xml; charset=utf-8');
-    res.setHeader('Cache-Control', 'no-store');
-    return res.send(svg);
+  } catch {
+    defaultQrDataUrl = '';
+  }
+  return res.json({
+    keyId: RAZORPAY_KEY_ID || '',
+    configured: Boolean(RAZORPAY_KEY_ID && RAZORPAY_KEY_SECRET),
+    upiId: MERCHANT_UPI_ID,
+    merchantName: MERCHANT_NAME,
+    defaultQrDataUrl,
+  });
+});
+
+app.get('/api/upi-qr', async (req, res) => {
+  const upiUri = buildUpiUri(req.query?.amount, req.query?.note || req.query?.plan);
+  const format = String(req.query?.format || 'png').toLowerCase();
+
+  try {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+    if (format === 'json') {
+      const dataUrl = await QRCode.toDataURL(upiUri, {
+        width: 240,
+        margin: 2,
+        errorCorrectionLevel: 'M',
+        color: { dark: '#0B1220', light: '#FFFFFF' },
+      });
+      return res.json({ success: true, dataUrl, upiUri });
+    }
+    const pngBuffer = await QRCode.toBuffer(upiUri, {
+      type: 'png',
+      margin: 2,
+      width: 240,
+      errorCorrectionLevel: 'M',
+      color: { dark: '#0B1220', light: '#FFFFFF' },
+    });
+    res.setHeader('Content-Type', 'image/png');
+    return res.send(pngBuffer);
   } catch (err) {
     return res.status(500).send('QR generation failed');
   }
 });
+
+// ─── WhatsApp Order Formatting & Optional Server Alert Dispatch ──────────────
+function buildOrderWhatsAppText(orderId, order) {
+  const o = order || {};
+  const c = o.customer || {};
+  const amt = Number(o.amount) || 0;
+  const ref = o.payment_id || o.utr || orderId;
+  const methodLabel = o.method === 'upi' ? `Direct UPI (${MERCHANT_UPI_ID})` : 'Razorpay Online';
+  const statusLabel = o.status === 'paid' ? 'PAID & VERIFIED' : 'UTR SUBMITTED (VERIFY)';
+
+  return [
+    'NEW PAID ORDER — Suraj Goswami Digital',
+    '--------------------------------',
+    `Order ID: ${orderId}`,
+    `Ref / Pay ID: ${ref}`,
+    `Service: ${o.product || 'Website / Service'}`,
+    `Amount: Rs. ${amt.toLocaleString('en-IN')}`,
+    `Method: ${methodLabel}`,
+    `Status: ${statusLabel}`,
+    `Client Name: ${c.name || 'Customer'}`,
+    `WhatsApp: ${c.phone || 'Not provided'}`,
+    c.email ? `Email: ${c.email}` : '',
+    c.note ? `Note: ${c.note}` : '',
+    `Time: ${o.verified_at || o.created || formatDateTime()}`,
+  ].filter(Boolean).join('\n');
+}
+
+function buildOrderWhatsAppUrl(orderId, order) {
+  const text = buildOrderWhatsAppText(orderId, order);
+  return `https://wa.me/${OWNER_WHATSAPP_NUMBER}?text=${encodeURIComponent(text)}`;
+}
+
+async function notifyOwnerWhatsApp(orderId, order) {
+  const text = buildOrderWhatsAppText(orderId, order);
+
+  // 1. Meta WhatsApp Cloud API (if configured in environment secrets)
+  const waToken = process.env.WHATSAPP_CLOUD_TOKEN || '';
+  const waPhoneId = process.env.WHATSAPP_PHONE_NUMBER_ID || '';
+  const waRecipient = process.env.OWNER_WHATSAPP_TO || OWNER_WHATSAPP_NUMBER;
+  if (waToken && waPhoneId) {
+    try {
+      await fetch(`https://graph.facebook.com/v20.0/${encodeURIComponent(waPhoneId)}/messages`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${waToken}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          messaging_product: 'whatsapp',
+          to: waRecipient,
+          type: 'text',
+          text: { body: text },
+        }),
+      });
+    } catch (err) {
+      console.warn('WhatsApp Cloud API notify failed:', err.message);
+    }
+  }
+
+  // 2. CallMeBot free personal WhatsApp alert (if CALLMEBOT_APIKEY is configured)
+  const cmbKey = process.env.CALLMEBOT_APIKEY || '';
+  if (cmbKey) {
+    try {
+      const url = `https://api.callmebot.com/whatsapp.php?phone=${encodeURIComponent('+' + OWNER_WHATSAPP_NUMBER)}&text=${encodeURIComponent(text)}&apikey=${encodeURIComponent(cmbKey)}`;
+      await fetch(url);
+    } catch (err) {
+      console.warn('CallMeBot WhatsApp notify failed:', err.message);
+    }
+  }
+
+  // 3. Optional custom webhook (Zapier / Make / n8n / WhatsApp gateway)
+  const webhookUrl = process.env.ORDER_WEBHOOK_URL || '';
+  if (webhookUrl && /^https:\/\//i.test(webhookUrl)) {
+    try {
+      await fetch(webhookUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          event: 'order_payment_received',
+          orderId,
+          order,
+          whatsappText: text,
+          whatsappUrl: buildOrderWhatsAppUrl(orderId, order),
+        }),
+      });
+    } catch (err) {
+      console.warn('Order webhook notify failed:', err.message);
+    }
+  }
+}
 
 // ─── Migrated PHP Endpoints ──────────────────────────────────────────────────
 
@@ -640,16 +759,17 @@ app.post('/assets/php/verify-payment.php', (req, res) => {
     });
   }
 
-  const order = ordersStore[orderId] || null;
-  if (order) {
-    ordersStore[orderId] = {
-      ...order,
+  const existingOrder = ordersStore[orderId] || null;
+  let savedOrder;
+  if (existingOrder) {
+    savedOrder = {
+      ...existingOrder,
       status: 'paid',
       payment_id: paymentId,
-      verified_at: order.verified_at || formatDateTime(),
+      verified_at: existingOrder.verified_at || formatDateTime(),
     };
   } else {
-    ordersStore[orderId] = {
+    savedOrder = {
       product: 'Razorpay Payment',
       amount: 0,
       method: 'razorpay',
@@ -659,18 +779,49 @@ app.post('/assets/php/verify-payment.php', (req, res) => {
       verified_at: formatDateTime(),
     };
   }
+  ordersStore[orderId] = savedOrder;
 
-  const result = { success: true, msg: 'Payment verified' };
+  // Record confirmed Razorpay order into leadsStore once
+  const alreadyInLeads = leadsStore.some((l) => String(l.mg || '').includes(paymentId));
+  if (!alreadyInLeads) {
+    let newLeadId = 1;
+    for (const l of leadsStore) {
+      if (typeof l.id === 'number' && l.id >= newLeadId) newLeadId = l.id + 1;
+    }
+    const cust = savedOrder.customer || {};
+    leadsStore.push({
+      id: newLeadId,
+      name: cust.name || 'Paid Client',
+      email: cust.email || '',
+      ph: cust.phone || '',
+      sv: `Paid Order: ${savedOrder.product || 'Website / Service'}`,
+      bg: String(savedOrder.amount || 0),
+      st: 'converted',
+      dt: savedOrder.verified_at || formatDateTime(),
+      mg: `PayID: ${paymentId} · Order: ${orderId}${cust.note ? ' · ' + cust.note : ''}`,
+    });
+    saveJsonStore('leads.json', leadsStore);
+  }
 
-  if (order && String(order.product || '').toLowerCase().includes('surajrank')) {
-    if (order.download_token && tokensStore[order.download_token]) {
-      result.download_token = order.download_token;
+  const result = {
+    success: true,
+    msg: 'Payment verified',
+    order_id: orderId,
+    amount: savedOrder.amount || 0,
+    product: savedOrder.product || 'Razorpay Payment',
+    whatsapp_url: buildOrderWhatsAppUrl(orderId, savedOrder),
+    whatsapp_text: buildOrderWhatsAppText(orderId, savedOrder),
+  };
+
+  if (existingOrder && String(existingOrder.product || '').toLowerCase().includes('surajrank')) {
+    if (existingOrder.download_token && tokensStore[existingOrder.download_token]) {
+      result.download_token = existingOrder.download_token;
     } else {
       const token = crypto.randomBytes(24).toString('hex');
       tokensStore[token] = {
         order_id: orderId,
         payment_id: paymentId,
-        product: order.product,
+        product: existingOrder.product,
         created: formatDateTime(),
         downloads: 0,
       };
@@ -681,6 +832,7 @@ app.post('/assets/php/verify-payment.php', (req, res) => {
   }
 
   saveJsonStore('orders.json', ordersStore);
+  notifyOwnerWhatsApp(orderId, ordersStore[orderId]);
   return res.json(result);
 });
 
@@ -729,6 +881,8 @@ app.post('/api/upi-submit', (req, res) => {
         status: existingOrder.status || 'pending_verification',
         created: existingOrder.created,
         download_token: existingOrder.download_token || null,
+        whatsapp_url: buildOrderWhatsAppUrl(existingId, existingOrder),
+        whatsapp_text: buildOrderWhatsAppText(existingId, existingOrder),
       });
     }
   }
@@ -736,7 +890,7 @@ app.post('/api/upi-submit', (req, res) => {
   const orderId = 'upi_' + crypto.randomBytes(6).toString('hex');
   const created = formatDateTime();
 
-  ordersStore[orderId] = {
+  const newUpiOrder = {
     product,
     amount,
     method: 'upi',
@@ -750,6 +904,7 @@ app.post('/api/upi-submit', (req, res) => {
     },
     created,
   };
+  ordersStore[orderId] = newUpiOrder;
   saveJsonStore('orders.json', ordersStore);
 
   // Also record into leadsStore so admin lead manager reflects the payment inquiry
@@ -769,6 +924,7 @@ app.post('/api/upi-submit', (req, res) => {
     mg: `UTR: ${utrRaw}${note ? ' · ' + note : ''}`,
   });
   saveJsonStore('leads.json', leadsStore);
+  notifyOwnerWhatsApp(orderId, newUpiOrder);
 
   return res.json({
     success: true,
@@ -778,6 +934,8 @@ app.post('/api/upi-submit', (req, res) => {
     product,
     status: 'pending_verification',
     created,
+    whatsapp_url: buildOrderWhatsAppUrl(orderId, newUpiOrder),
+    whatsapp_text: buildOrderWhatsAppText(orderId, newUpiOrder),
   });
 });
 
