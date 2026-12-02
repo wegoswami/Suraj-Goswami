@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" style="stop-color:#0A0F1E"/>
+      <stop offset="100%" style="stop-color:#111827"/>
+    </linearGradient>
+    <linearGradient id="txt" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" style="stop-color:#2563EB"/>
+      <stop offset="50%" style="stop-color:#7C3AED"/>
+      <stop offset="100%" style="stop-color:#06B6D4"/>
+    </linearGradient>
+  </defs>
+  <rect width="1200" height="630" fill="url(#bg)"/>
+  <text x="600" y="240" text-anchor="middle" font-family="Arial,sans-serif" font-weight="800" font-size="72" fill="url(#txt)">Suraj Goswami Digital</text>
+  <text x="600" y="330" text-anchor="middle" font-family="Arial,sans-serif" font-weight="400" font-size="36" fill="#8FA3BF">Websites, AI Tools &amp; Digital Growth Solutions</text>
+  <text x="600" y="430" text-anchor="middle" font-family="Arial,sans-serif" font-weight="600" font-size="28" fill="#06B6D4">surajgoswamidigital.com</text>
+</svg>

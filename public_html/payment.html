@@ -1,0 +1,735 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <!-- Google tag (gtag.js) -->
+  <script async src="https://www.googletagmanager.com/gtag/js?id=G-FQWF9GYPYE"></script>
+  <script>
+    window.dataLayer = window.dataLayer || [];
+    function gtag(){dataLayer.push(arguments);}
+    gtag('js', new Date());
+    gtag('config', 'G-FQWF9GYPYE');
+  </script>
+  <!-- Google AdSense Auto Ads -->
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-7658190454263901"
+       crossorigin="anonymous"></script>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Payment — Suraj Goswami Digital</title>
+  <meta name="description" content="Secure payment for web design, SEO, and digital marketing services by Suraj Goswami Digital.">
+    <meta name="google-site-verification" content="a66b64c75687ace4">
+  <meta name="robots" content="noindex, nofollow">
+  <link rel="canonical" href="https://surajgoswami.pro/payment.html">
+  <link rel="stylesheet" href="assets/css/main.css">
+  <!-- Razorpay SDK -->
+  <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+  <style>
+    .payment-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 32px;
+      align-items: start;
+    }
+    .plan-select-card {
+      background: var(--surface);
+      border: 2px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px 24px;
+      cursor: pointer;
+      transition: var(--transition);
+      display: flex;
+      align-items: center;
+      gap: 16px;
+    }
+    .plan-select-card:hover { border-color: var(--primary-light); }
+    .plan-select-card.selected {
+      border-color: var(--primary);
+      background: rgba(37,99,235,0.08);
+      box-shadow: 0 0 0 1px var(--primary);
+    }
+    .plan-select-card .radio {
+      width: 20px; height: 20px; flex-shrink: 0;
+      border: 2px solid var(--border);
+      border-radius: 50%;
+      display: flex; align-items: center; justify-content: center;
+      transition: var(--transition);
+    }
+    .plan-select-card.selected .radio {
+      border-color: var(--primary);
+      background: var(--primary);
+    }
+    .plan-select-card.selected .radio::after {
+      content: '';
+      width: 8px; height: 8px;
+      background: #fff;
+      border-radius: 50%;
+    }
+    .plan-name { font-weight: 600; font-size: 0.95rem; }
+    .plan-price { font-size: 0.85rem; color: var(--accent); font-weight: 700; }
+    .pay-btn {
+      width: 100%; padding: 18px;
+      background: linear-gradient(135deg, #072654, #1a56db, #3F86FA);
+      color: #fff;
+      border: none; border-radius: var(--radius);
+      font-size: 1.05rem; font-weight: 700;
+      cursor: pointer;
+      display: flex; align-items: center; justify-content: center; gap: 10px;
+      transition: var(--transition);
+      font-family: var(--font-body);
+      box-shadow: 0 8px 30px rgba(37,99,235,0.4);
+      position: relative; overflow: hidden;
+    }
+    .pay-btn:hover { transform: translateY(-2px); box-shadow: 0 12px 40px rgba(37,99,235,0.5); }
+    .pay-btn:disabled { opacity: 0.6; cursor: not-allowed; transform: none; }
+    .pay-btn::after {
+      content: '';
+      position: absolute; inset: 0;
+      background: linear-gradient(135deg, rgba(255,255,255,0.1), transparent);
+      pointer-events: none;
+    }
+    .custom-amount-wrap { display: none; }
+    .custom-amount-wrap.show { display: block; }
+    .payment-methods {
+      display: flex; gap: 10px; flex-wrap: wrap;
+      margin-top: 12px;
+    }
+    .pm-badge {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 5px 12px;
+      font-size: 0.78rem; font-weight: 600;
+      color: var(--text-muted);
+    }
+    .success-screen {
+      display: none;
+      text-align: center;
+      padding: 48px 32px;
+      background: var(--surface);
+      border: 1px solid rgba(16,185,129,0.3);
+      border-radius: var(--radius-xl);
+    }
+    .success-screen.show { display: block; }
+    .upi-section {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 28px;
+      text-align: center;
+    }
+    .upi-id {
+      font-size: 1.3rem; font-weight: 700;
+      color: var(--accent);
+      background: var(--bg-2);
+      border: 2px dashed var(--accent);
+      border-radius: var(--radius-sm);
+      padding: 14px 24px;
+      letter-spacing: 0.05em;
+      margin: 12px 0;
+      cursor: pointer;
+      transition: var(--transition);
+      display: inline-block;
+    }
+    .upi-id:hover { background: rgba(6,182,212,0.1); }
+    .copy-tip { font-size: 0.78rem; color: var(--text-dim); margin-top: 6px; }
+    #copy-confirm {
+      display: none;
+      color: #10B981;
+      font-size: 0.85rem;
+      font-weight: 600;
+      margin-top: 8px;
+    }
+    .order-summary {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 28px;
+      position: sticky;
+      top: calc(var(--nav-height) + 20px);
+    }
+    .summary-row {
+      display: flex; justify-content: space-between;
+      align-items: center;
+      padding: 10px 0;
+      border-bottom: 1px solid var(--border);
+      font-size: 0.9rem;
+    }
+    .summary-row:last-child { border-bottom: none; }
+    .summary-row.total {
+      font-weight: 700; font-size: 1.05rem;
+      color: var(--text); padding-top: 14px;
+    }
+    .summary-row .label { color: var(--text-muted); }
+    .summary-row .val { font-weight: 600; }
+    .discount-badge {
+      background: rgba(16,185,129,0.1);
+      color: #10B981;
+      font-size: 0.72rem; font-weight: 700;
+      padding: 3px 8px;
+      border-radius: 99px;
+      border: 1px solid rgba(16,185,129,0.2);
+    }
+  </style>
+
+  <link rel="icon" href="assets/images/favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="assets/images/suraj-goswami.webp">
+</head>
+<body>
+<div id="scroll-progress"></div>
+<div id="page-loader"><div class="loader-inner"><div class="loader-logo">SGD</div><div class="loader-bar"><div class="loader-bar-fill"></div></div></div></div>
+
+<header>
+  <nav>
+    <a href="index.html" class="nav-logo">Suraj Goswami Digital</a>
+    <ul class="nav-links">
+      <li><a href="index.html">Home</a></li>
+      <li><a href="pricing.html">Pricing</a></li>
+      <li><a href="contact.html">Contact</a></li>
+    </ul>
+    <div class="nav-actions">
+      <button class="btn-theme" id="theme-toggle">☀️</button>
+      <a href="https://wa.me/917289056643" class="btn-nav-cta" target="_blank">💬 WhatsApp</a>
+      <button class="hamburger" id="hamburger"><span></span><span></span><span></span></button>
+    </div>
+  </nav>
+</header>
+<div class="mobile-menu" id="mobile-menu">
+  <a href="index.html">🏠 Home</a>
+  <a href="pricing.html">💰 Pricing</a>
+  <a href="contact.html">📞 Contact</a>
+</div>
+
+<section class="page-banner">
+  <div class="container">
+    <h1>Secure <span class="text-gradient">Payment</span></h1>
+    <p style="color:var(--text-muted);margin-top:10px;position:relative;">100% Secure · UPI · Cards · Net Banking · Wallets</p>
+    <div class="breadcrumb">
+      <a href="index.html">Home</a><span class="sep">›</span><span class="current">Payment</span>
+    </div>
+  </div>
+</section>
+
+<section class="section">
+  <div class="container">
+
+    <!-- Success Screen (hidden by default) -->
+    <div class="success-screen" id="success-screen">
+      <div style="font-size:4rem;margin-bottom:16px;">✅</div>
+      <h2 style="font-family:var(--font-display);font-size:1.8rem;margin-bottom:12px;color:#10B981;">Payment Successful!</h2>
+      <p style="color:var(--text-muted);margin-bottom:8px;">Payment ID: <strong id="payment-id-display"></strong></p>
+      <p style="color:var(--text-muted);margin-bottom:28px;" id="success-note">Main aapko 2 ghante mein WhatsApp pe contact karunga! 🚀</p>
+      <a href="#" id="theme-download-btn" class="btn btn-primary btn-lg" style="display:none;margin-bottom:14px;" target="_blank">⬇️ Download SurajRank Pro (ZIP)</a>
+      <br>
+      <a href="https://wa.me/917289056643?text=Maine%20payment%20kar%20di%20hai!%20Payment%20ID%3A%20" id="wa-confirm" class="btn btn-wa btn-lg" target="_blank">💬 WhatsApp Pe Confirm Karo</a>
+    </div>
+
+    <!-- Payment Form -->
+    <div id="payment-section">
+      <div class="payment-grid">
+
+        <!-- LEFT: Plan Selection + Payment -->
+        <div>
+          <h2 style="font-family:var(--font-display);font-size:1.4rem;font-weight:700;margin-bottom:8px;">Select Your Plan</h2>
+          <p style="color:var(--text-muted);font-size:0.9rem;margin-bottom:24px;">Apna package choose karo. Har plan mein free consultation included hai.</p>
+
+          <!-- Plan Options -->
+          <div style="display:flex;flex-direction:column;gap:10px;margin-bottom:24px;" id="plan-list">
+            <div class="plan-select-card selected" data-price="4999" data-name="Starter Website" onclick="selectPlan(this)">
+              <div class="radio"></div>
+              <div style="flex:1;">
+                <div class="plan-name">🌐 Starter Website</div>
+                <div style="font-size:0.8rem;color:var(--text-muted);">5 pages · Mobile responsive · Basic SEO</div>
+              </div>
+              <div class="plan-price">₹4,999</div>
+            </div>
+            <div class="plan-select-card" data-price="12999" data-name="Professional Website" onclick="selectPlan(this)">
+              <div class="radio"></div>
+              <div style="flex:1;">
+                <div class="plan-name">🚀 Professional Website <span class="badge badge-blue" style="font-size:0.68rem;">Popular</span></div>
+                <div style="font-size:0.8rem;color:var(--text-muted);">10 pages · WordPress · SEO + Blog</div>
+              </div>
+              <div class="plan-price">₹12,999</div>
+            </div>
+            <div class="plan-select-card" data-price="24999" data-name="Business Website" onclick="selectPlan(this)">
+              <div class="radio"></div>
+              <div style="flex:1;">
+                <div class="plan-name">💼 Business Website</div>
+                <div style="font-size:0.8rem;color:var(--text-muted);">Unlimited pages · E-commerce · AI chatbot</div>
+              </div>
+              <div class="plan-price">₹24,999</div>
+            </div>
+            <div class="plan-select-card" data-price="3999" data-name="SEO Starter (1 Month)" onclick="selectPlan(this)">
+              <div class="radio"></div>
+              <div style="flex:1;">
+                <div class="plan-name">📈 SEO Starter (1 Month)</div>
+                <div style="font-size:0.8rem;color:var(--text-muted);">20 keywords · On-page · Monthly report</div>
+              </div>
+              <div class="plan-price">₹3,999</div>
+            </div>
+            <div class="plan-select-card" data-price="8999" data-name="SEO Growth (1 Month)" onclick="selectPlan(this)">
+              <div class="radio"></div>
+              <div style="flex:1;">
+                <div class="plan-name">🔥 SEO Growth (1 Month)</div>
+                <div style="font-size:0.8rem;color:var(--text-muted);">50 keywords · Content + Backlinks</div>
+              </div>
+              <div class="plan-price">₹8,999</div>
+            </div>
+            <div class="plan-select-card" data-price="4999" data-name="Ready-Made Website" onclick="selectPlan(this)">
+              <div class="radio"></div>
+              <div style="flex:1;">
+                <div class="plan-name">🎨 Ready-Made Website</div>
+                <div style="font-size:0.8rem;color:var(--text-muted);">Template + Customisation + Live in 24hrs</div>
+              </div>
+              <div class="plan-price">₹4,999</div>
+            </div>
+            <div class="plan-select-card" data-price="1999" data-name="SurajRank Pro WordPress Theme" onclick="selectPlan(this)">
+              <div class="radio"></div>
+              <div style="flex:1;">
+                <div class="plan-name">🖥️ SurajRank Pro Theme</div>
+                <div style="font-size:0.8rem;color:var(--text-muted);">WordPress Theme — instant ZIP download</div>
+              </div>
+              <div class="plan-price">₹1,999</div>
+            </div>
+
+            <!-- Advance Payment -->
+            <div class="plan-select-card" data-price="advance" data-name="Project Advance (50%)" onclick="selectPlan(this)">
+              <div class="radio"></div>
+              <div style="flex:1;">
+                <div class="plan-name">💰 Project Advance Payment</div>
+                <div style="font-size:0.8rem;color:var(--text-muted);">50% advance to start your project</div>
+              </div>
+              <div class="plan-price">Custom</div>
+            </div>
+
+            <!-- Custom Amount -->
+            <div class="plan-select-card" data-price="custom" data-name="Custom Amount" onclick="selectPlan(this)">
+              <div class="radio"></div>
+              <div style="flex:1;">
+                <div class="plan-name">✏️ Custom Amount</div>
+                <div style="font-size:0.8rem;color:var(--text-muted);">Koi bhi amount enter karo</div>
+              </div>
+              <div class="plan-price">You decide</div>
+            </div>
+          </div>
+
+          <!-- Custom Amount Input -->
+          <div class="custom-amount-wrap" id="custom-amount-wrap">
+            <div class="form-group">
+              <label for="custom-amount">Amount Enter Karo (₹)</label>
+              <input type="number" id="custom-amount" class="form-control" placeholder="e.g. 6500" min="100" oninput="updateCustomAmount()">
+            </div>
+          </div>
+
+          <!-- Client Name -->
+          <div class="form-group" style="margin-top:16px;">
+            <label for="pay-name">Aapka Naam *</label>
+            <input type="text" id="pay-name" class="form-control" placeholder="Full name" required>
+          </div>
+          <div class="form-row" style="margin-top:12px;">
+            <div class="form-group">
+              <label for="pay-phone">WhatsApp Number *</label>
+              <input type="tel" id="pay-phone" class="form-control" placeholder="9876543210" required>
+            </div>
+            <div class="form-group">
+              <label for="pay-email">Email</label>
+              <input type="email" id="pay-email" class="form-control" placeholder="your@email.com">
+            </div>
+          </div>
+          <div class="form-group" style="margin-top:12px;">
+            <label for="pay-note">Project Note (Optional)</label>
+            <input type="text" id="pay-note" class="form-control" placeholder="e.g. Hotel website advance payment">
+          </div>
+
+          <!-- Pay Button -->
+          <button class="pay-btn" id="pay-btn" onclick="initiatePayment()" style="margin-top:20px;">
+            <span>🔒</span>
+            <span id="pay-btn-text">Pay ₹4,999 Securely</span>
+          </button>
+
+          <!-- Payment Methods -->
+          <div style="margin-top:14px;">
+            <p style="font-size:0.78rem;color:var(--text-dim);margin-bottom:8px;text-align:center;">Accepted Payment Methods</p>
+            <div class="payment-methods" style="justify-content:center;">
+              <span class="pm-badge">📱 UPI</span>
+              <span class="pm-badge">💳 Credit Card</span>
+              <span class="pm-badge">🏧 Debit Card</span>
+              <span class="pm-badge">🏦 Net Banking</span>
+              <span class="pm-badge">👛 Paytm</span>
+              <span class="pm-badge">📲 PhonePe</span>
+              <span class="pm-badge">💚 Google Pay</span>
+            </div>
+          </div>
+
+          <p style="font-size:0.78rem;color:var(--text-dim);text-align:center;margin-top:12px;">
+            🔒 256-bit SSL encrypted · Powered by Razorpay
+          </p>
+        </div>
+
+        <!-- RIGHT: Order Summary + UPI Direct -->
+        <div>
+          <!-- Order Summary -->
+          <div class="order-summary">
+            <h3 style="font-family:var(--font-display);font-weight:700;margin-bottom:20px;font-size:1.1rem;">Order Summary</h3>
+            <div class="summary-row">
+              <span class="label">Service</span>
+              <span class="val" id="summary-plan">Starter Website</span>
+            </div>
+            <div class="summary-row">
+              <span class="label">Amount</span>
+              <span class="val" id="summary-amount">₹4,999</span>
+            </div>
+            <div class="summary-row">
+              <span class="label">Discount</span>
+              <span style="display:flex;align-items:center;gap:8px;"><span class="val" style="color:#10B981;">₹0</span><span class="discount-badge">FREE CONSULT</span></span>
+            </div>
+            <div class="summary-row total">
+              <span>Total</span>
+              <span id="summary-total" style="color:var(--primary-light);">₹4,999</span>
+            </div>
+
+            <div style="margin-top:20px;padding:14px;background:rgba(16,185,129,0.08);border:1px solid rgba(16,185,129,0.2);border-radius:var(--radius-sm);">
+              <p style="font-size:0.8rem;color:#10B981;font-weight:600;">✅ What's Included</p>
+              <p id="summary-includes" style="font-size:0.8rem;color:var(--text-muted);margin-top:6px;line-height:1.6;">Free consultation · On-time delivery · Post-launch support</p>
+            </div>
+
+            <!-- Trust Badges -->
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:20px;">
+              <div style="text-align:center;padding:12px;background:var(--bg-2);border-radius:var(--radius-sm);">
+                <div style="font-size:1.3rem;">🔒</div>
+                <div style="font-size:0.75rem;color:var(--text-muted);margin-top:4px;">Secure Payment</div>
+              </div>
+              <div style="text-align:center;padding:12px;background:var(--bg-2);border-radius:var(--radius-sm);">
+                <div style="font-size:1.3rem;">⚡</div>
+                <div style="font-size:0.75rem;color:var(--text-muted);margin-top:4px;">Instant Confirmation</div>
+              </div>
+              <div style="text-align:center;padding:12px;background:var(--bg-2);border-radius:var(--radius-sm);">
+                <div style="font-size:1.3rem;">💬</div>
+                <div style="font-size:0.75rem;color:var(--text-muted);margin-top:4px;">WhatsApp Support</div>
+              </div>
+              <div style="text-align:center;padding:12px;background:var(--bg-2);border-radius:var(--radius-sm);">
+                <div style="font-size:1.3rem;">↩️</div>
+                <div style="font-size:0.75rem;color:var(--text-muted);margin-top:4px;">Refund Policy</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- UPI Direct Section -->
+          <div class="upi-section" style="margin-top:24px;">
+            <p style="font-size:0.8rem;color:var(--text-dim);text-transform:uppercase;letter-spacing:0.08em;font-weight:600;margin-bottom:8px;">OR Pay Directly via UPI</p>
+            <p style="font-size:0.875rem;color:var(--text-muted);margin-bottom:4px;">UPI ID pe directly payment karo:</p>
+            <div class="upi-id" onclick="copyUPI()" id="upi-id-display">
+              suraj1461997-3@okhdfcbank
+            </div>
+            <div class="copy-tip">👆 Click to copy UPI ID</div>
+            <div id="copy-confirm">✅ UPI ID copied!</div>
+            <div style="margin-top:16px;padding-top:16px;border-top:1px solid var(--border);">
+              <p style="font-size:0.8rem;color:var(--text-muted);margin-bottom:10px;">Payment ke baad screenshot bhejo:</p>
+              <a href="https://wa.me/917289056643?text=Maine%20UPI%20se%20payment%20kar%20di!%20Screenshot%20attach%20kar%20raha%20hoon." class="btn btn-wa btn-sm" target="_blank" style="width:100%;justify-content:center;">
+                💬 WhatsApp pe Screenshot Bhejo
+              </a>
+            </div>
+          </div>
+
+          <!-- Need Help -->
+          <div style="margin-top:16px;text-align:center;padding:16px;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);">
+            <p style="font-size:0.85rem;color:var(--text-muted);margin-bottom:10px;">Payment mein problem? Help chahiye?</p>
+            <a href="https://wa.me/917289056643?text=Payment%20mein%20help%20chahiye" class="btn btn-sm btn-outline" target="_blank">💬 WhatsApp: +91 72890 56643</a>
+          </div>
+        </div>
+
+      </div><!-- end payment-grid -->
+    </div><!-- end payment-section -->
+
+  </div>
+</section>
+
+<footer>
+  <div class="container">
+    <div class="footer-grid">
+      <div class="footer-brand">
+        <a href="index.html" class="logo">Suraj Goswami Digital</a>
+        <p>Websites, AI Tools & Digital Growth Solutions.</p>
+      </div>
+      <div class="footer-col"><h4>Services</h4><ul><li><a href="services.html">All Services</a></li>
+          <li><a href="web-designer-india.html">Web Designer India</a></li>
+          <li><a href="seo-services-india.html">SEO India</a></li>
+          <li><a href="wordpress-website-design-india.html">WordPress India</a></li><li><a href="pricing.html">Pricing</a></li></ul></div>
+      <div class="footer-col"><h4>Company</h4><ul><li><a href="about.html">About</a></li><li><a href="contact.html">Contact</a></li></ul></div>
+      <div class="footer-col"><h4>Legal</h4><ul><li><a href="refund-policy.html">Refund Policy</a></li><li><a href="privacy-policy.html">Privacy Policy</a></li></ul></div>
+    </div>
+  </div>
+  <div class="footer-bottom">
+    <div class="container" style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:12px;">
+      <p>© 2025 Suraj Goswami Digital.</p>
+      <p>🔒 Payments secured by Razorpay</p>
+    </div>
+  </div>
+</footer>
+
+<a href="https://wa.me/917289056643?text=Hi%20Suraj!%20I%20need%20help%20with%20my%20website." id="whatsapp-btn" target="_blank" rel="noopener" aria-label="Chat on WhatsApp"><span class="wa-icon">💬</span><span class="wa-label">Chat Now<span>Reply in minutes</span></span></a>
+<button id="back-to-top">↑</button>
+
+<script src="assets/js/domain-config.js"></script>
+<script src="assets/js/main.js"></script>
+<script>
+/* ============================================================
+   PAYMENT PAGE LOGIC
+   ============================================================ */
+
+// ─── CONFIG — SIRF YEH CHANGE KARO ────────────────────────
+const RAZORPAY_KEY = 'rzp_live_SPUchn0YsWIp1v'; // ✅ Live Key Active
+const YOUR_NAME    = 'Suraj Goswami Digital';
+const YOUR_EMAIL   = 'suraj@surajgoswami.pro';
+const YOUR_PHONE   = '917289056643';
+const YOUR_UPI     = 'suraj1461997-3@okhdfcbank'; // ✅ UPI Active
+// ──────────────────────────────────────────────────────────
+
+let currentAmount = 4999;
+let currentPlan   = 'Starter Website';
+
+const planIncludes = {
+  'Starter Website':          'Free consultation · 5 pages · Mobile design · Basic SEO · 30-day support',
+  'Professional Website':     'Free consultation · WordPress CMS · 10 pages · Full SEO · Blog · 90-day support',
+  'Business Website':         'Unlimited pages · E-commerce · AI chatbot · 6-month support · Monthly SEO report',
+  'SEO Starter (1 Month)':    '20 keywords · On-page SEO · Google Search Console · Monthly report',
+  'SEO Growth (1 Month)':     '50 keywords · On-page · 4 blog articles · 10 backlinks · Bi-weekly report',
+  'Ready-Made Website':       'Template purchase · Customisation · 24-hour delivery · Hosting setup',
+  'Project Advance (50%)':    '50% advance payment · Work starts immediately · Balance on delivery',
+  'Custom Amount':            'As discussed · Full project scope in agreement',
+};
+
+function selectPlan(el) {
+  document.querySelectorAll('.plan-select-card').forEach(c => c.classList.remove('selected'));
+  el.classList.add('selected');
+  const price = el.dataset.price;
+  currentPlan = el.dataset.name;
+  const customWrap = document.getElementById('custom-amount-wrap');
+
+  if (price === 'custom' || price === 'advance') {
+    customWrap.classList.add('show');
+    currentAmount = 0;
+    updateSummary(0, currentPlan);
+    document.getElementById('pay-btn-text').textContent = 'Enter amount above';
+  } else {
+    customWrap.classList.remove('show');
+    currentAmount = parseInt(price);
+    updateSummary(currentAmount, currentPlan);
+    document.getElementById('pay-btn-text').textContent = 'Pay ₹' + currentAmount.toLocaleString('en-IN') + ' Securely';
+  }
+}
+
+function updateCustomAmount() {
+  const val = parseInt(document.getElementById('custom-amount').value) || 0;
+  currentAmount = val;
+  updateSummary(val, currentPlan);
+  document.getElementById('pay-btn-text').textContent = val > 0
+    ? 'Pay ₹' + val.toLocaleString('en-IN') + ' Securely'
+    : 'Enter amount above';
+}
+
+function updateSummary(amount, plan) {
+  document.getElementById('summary-plan').textContent = plan;
+  document.getElementById('summary-amount').textContent = amount > 0 ? '₹' + amount.toLocaleString('en-IN') : '—';
+  document.getElementById('summary-total').textContent = amount > 0 ? '₹' + amount.toLocaleString('en-IN') : '—';
+  document.getElementById('summary-includes').textContent = planIncludes[plan] || 'As discussed';
+}
+
+async function initiatePayment() {
+  const name  = document.getElementById('pay-name').value.trim();
+  const phone = document.getElementById('pay-phone').value.trim();
+  const email = document.getElementById('pay-email').value.trim() || YOUR_EMAIL;
+  const note  = document.getElementById('pay-note').value.trim() || currentPlan;
+
+  if (!name) { alert('Apna naam enter karo!'); document.getElementById('pay-name').focus(); return; }
+  if (!phone || phone.length < 10) { alert('WhatsApp number sahi enter karo!'); document.getElementById('pay-phone').focus(); return; }
+  if (currentAmount < 100) { alert('Amount ₹100 se kam nahi ho sakta!'); return; }
+
+  const btn = document.getElementById('pay-btn');
+  btn.disabled = true;
+  document.getElementById('pay-btn-text').textContent = 'Opening Payment...';
+
+  // ── Step 1: Create a Razorpay Order server-side FIRST ──────────────
+  // Server decides the final amount (e.g. SurajRank Pro is always locked
+  // to ₹1,999 no matter what the browser sends) so it can't be tampered.
+  let order;
+  try {
+    const orderRes = await fetch('assets/php/create-order.php', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ amount: currentAmount, product: currentPlan }),
+    });
+    order = await orderRes.json();
+  } catch (e) {
+    order = { success: false, msg: e.message };
+  }
+
+  if (!order || !order.success) {
+    btn.disabled = false;
+    document.getElementById('pay-btn-text').textContent = 'Pay ₹' + currentAmount.toLocaleString('en-IN') + ' Securely';
+    alert('Payment shuru nahi ho paya: ' + (order && order.msg ? order.msg : 'Unknown error') + '\nWhatsApp par contact karo agar dobara ye issue aaye.');
+    return;
+  }
+
+  const options = {
+    key: RAZORPAY_KEY,
+    order_id: order.order_id, // amount/currency automatically comes from this trusted order
+    name: YOUR_NAME,
+    description: note,
+    image: 'assets/images/suraj-goswami.webp',
+    prefill: {
+      name: name,
+      email: email,
+      contact: '91' + phone.replace(/^91/, '').replace(/\D/g, ''),
+    },
+    notes: {
+      service: currentPlan,
+      client_name: name,
+      note: note,
+    },
+    theme: { color: '#2563EB' },
+    modal: {
+      ondismiss: function() {
+        btn.disabled = false;
+        document.getElementById('pay-btn-text').textContent = 'Pay ₹' + currentAmount.toLocaleString('en-IN') + ' Securely';
+      }
+    },
+    handler: function(response) {
+      // ── Step 2: Verify the payment signature server-side BEFORE trusting it ──
+      document.getElementById('pay-btn-text').textContent = 'Verifying Payment...';
+      fetch('assets/php/verify-payment.php', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          razorpay_order_id:   response.razorpay_order_id,
+          razorpay_payment_id: response.razorpay_payment_id,
+          razorpay_signature:  response.razorpay_signature,
+        }),
+      })
+      .then(r => r.json())
+      .then(verify => {
+        if (verify && verify.success) {
+          onPaymentSuccess(response, name, phone, note, verify.download_token || null);
+        } else {
+          alert('Payment hua lekin verify nahi ho paya. Chinta mat karo — WhatsApp par Payment ID bhejo, main turant check kar lunga: ' + response.razorpay_payment_id);
+          onPaymentSuccess(response, name, phone, note, null);
+        }
+      })
+      .catch(() => {
+        alert('Payment hua lekin verify request fail hui. WhatsApp par Payment ID bhejo: ' + response.razorpay_payment_id);
+        onPaymentSuccess(response, name, phone, note, null);
+      });
+    },
+  };
+
+  try {
+    const rzp = new Razorpay(options);
+    rzp.on('payment.failed', function(response) {
+      btn.disabled = false;
+      document.getElementById('pay-btn-text').textContent = 'Try Again';
+      alert('Payment failed: ' + response.error.description + '\nPlease try again or use UPI directly.');
+    });
+    rzp.open();
+  } catch(e) {
+    btn.disabled = false;
+    document.getElementById('pay-btn-text').textContent = 'Pay ₹' + currentAmount.toLocaleString('en-IN') + ' Securely';
+    alert('Error: ' + e.message);
+  }
+}
+
+function onPaymentSuccess(response, name, phone, note, downloadToken) {
+  const paymentId = response.razorpay_payment_id;
+
+  // Show success screen
+  document.getElementById('payment-section').style.display = 'none';
+  const successScreen = document.getElementById('success-screen');
+  successScreen.classList.add('show');
+  document.getElementById('payment-id-display').textContent = paymentId;
+
+  // ── SurajRank Pro theme purchase — reveal instant, verified download button ──
+  const downloadBtn = document.getElementById('theme-download-btn');
+  const successNote  = document.getElementById('success-note');
+  if (downloadToken) {
+    downloadBtn.href = 'assets/php/download-theme.php?token=' + encodeURIComponent(downloadToken);
+    downloadBtn.style.display = 'inline-flex';
+    successNote.textContent = 'Neeche button se apni theme ki ZIP file abhi download karo. Koi dikkat ho to WhatsApp par batao.';
+  } else {
+    downloadBtn.style.display = 'none';
+  }
+
+  // Update WhatsApp confirm link
+  const waMsg = encodeURIComponent(
+    'Hi Suraj! Maine payment kar di hai! ✅\n' +
+    'Payment ID: ' + paymentId + '\n' +
+    'Name: ' + name + '\n' +
+    'Service: ' + note + '\n' +
+    'Amount: ₹' + currentAmount.toLocaleString('en-IN')
+  );
+  document.getElementById('wa-confirm').href = 'https://wa.me/' + YOUR_PHONE + '?text=' + waMsg;
+
+  // Scroll to top
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+function copyUPI() {
+  const upi = document.getElementById('upi-id-display').textContent.trim();
+  navigator.clipboard.writeText(upi).then(() => {
+    document.getElementById('copy-confirm').style.display = 'block';
+    setTimeout(() => { document.getElementById('copy-confirm').style.display = 'none'; }, 3000);
+  }).catch(() => {
+    // Fallback
+    const el = document.createElement('textarea');
+    el.value = upi;
+    document.body.appendChild(el);
+    el.select();
+    document.execCommand('copy');
+    document.body.removeChild(el);
+    document.getElementById('copy-confirm').style.display = 'block';
+    setTimeout(() => { document.getElementById('copy-confirm').style.display = 'none'; }, 3000);
+  });
+}
+</script>
+<script src="assets/js/chat.js"></script>
+<!--Start of Tawk.to Script-->
+<script type="text/javascript">
+var Tawk_API=Tawk_API||{}, Tawk_LoadStart=new Date();
+(function(){
+var s1=document.createElement("script"),s0=document.getElementsByTagName("script")[0];
+s1.async=true;
+s1.src='https://embed.tawk.to/69fd339f4960f31c3616ee5f/1jo2h3alm';
+s1.charset='UTF-8';
+s1.setAttribute('crossorigin','*');
+s0.parentNode.insertBefore(s1,s0);
+})();
+
+// === BUY NOW AUTO-FILL (URL params se) ===
+window.addEventListener('DOMContentLoaded', function() {
+  var params  = new URLSearchParams(window.location.search);
+  var amount  = parseInt(params.get('amount') || '0');
+  var product = decodeURIComponent(params.get('product') || '');
+  if (amount < 1) return;
+
+  currentAmount = amount;
+  currentPlan   = product || 'Ready-Made Website';
+
+  // Deselect all plan cards
+  document.querySelectorAll('.plan-select-card').forEach(function(c) {
+    c.classList.remove('selected');
+  });
+  document.getElementById('custom-amount-wrap').classList.remove('show');
+
+  // Update summary + pay button
+  document.getElementById('summary-plan').textContent   = currentPlan;
+  document.getElementById('summary-amount').textContent = '₹' + amount.toLocaleString('en-IN');
+  document.getElementById('summary-total').textContent  = '₹' + amount.toLocaleString('en-IN');
+  document.getElementById('summary-includes').textContent = 'Ready-Made Website: ' + product;
+  document.getElementById('pay-btn-text').textContent   = 'Pay ₹' + amount.toLocaleString('en-IN') + ' Securely';
+
+  // Scroll to form
+  setTimeout(function() {
+    var f = document.getElementById('pay-name');
+    if (f) f.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }, 300);
+});
+</script>
+<!--End of Tawk.to Script-->
+</body>
+</html>

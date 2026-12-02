@@ -1,0 +1,145 @@
+==============================================================
+  SURAJ GOSWAMI — MULTI-DOMAIN SETUP GUIDE
+  surajgoswami.pro | surajgoswami.online | surajgoswami.pro
+==============================================================
+
+Yeh website TEEN domains pe kaam karegi automatically.
+Naya domain baad mein bhi add kar sakte ho — sirf 2 line change.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+DOMAIN STRATEGY — SABSE PEHLE SAMJHO
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  PRIMARY (Main)  →  surajgoswami.pro    ← Google isko index karega
+  SECONDARY       →  surajgoswami.online  ← .info pe redirect hoga
+  TERTIARY        →  surajgoswami.pro     ← .info pe redirect hoga
+
+  Koi bhi domain kholo → surajgoswami.pro pe pahunch jaoge.
+  SEO duplicate content issue NAHI hoga (canonical tag auto-fix hai).
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+STEP 1 — surajgoswami.pro (PRIMARY) pe upload karo
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+1. Hostinger → surajgoswami.pro account → File Manager
+2. public_html folder kholo
+3. ZIP upload karo → Extract karo
+4. Saare files public_html mein directly honei chahiye
+   (public_html/index.html ✅  |  public_html/sgd/index.html ❌)
+5. .htaccess file mein:
+   - Redirect wali lines COMMENT RAHO (# laga ke)
+   - Yani surajgoswami.online/pro redirect wali lines mat hataao
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+STEP 2 — surajgoswami.online pe setup karo
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+OPTION A — Hostinger Domain Redirect (Recommended, Easiest):
+  1. Hostinger Dashboard → surajgoswami.online → Manage
+  2. "Redirects" ya "Domain Forwarding" section dhundho
+  3. Redirect: surajgoswami.online → https://surajgoswami.pro
+  4. Type: 301 Permanent
+  Done! Koi file upload ki zaroorat nahi.
+
+OPTION B — .htaccess se redirect (Manual):
+  1. Same ZIP upload karo surajgoswami.online ke public_html mein
+  2. .htaccess file kholo
+  3. Yeh lines UNCOMMENT karo (# hataao):
+     RewriteCond %{HTTP_HOST} ^surajgoswami\.online$ [NC]
+     RewriteRule ^(.*)$ https://surajgoswami.pro/$1 [R=301,L]
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+STEP 3 — surajgoswami.pro pe setup karo
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Same as Step 2 — Option A ya B use karo.
+
+OPTION A (Easiest):
+  Hostinger → surajgoswami.pro → Redirects → surajgoswami.pro → 301
+
+OPTION B (.htaccess):
+  .htaccess mein uncomment karo:
+     RewriteCond %{HTTP_HOST} ^surajgoswami\.pro$ [NC]
+     RewriteRule ^(.*)$ https://surajgoswami.pro/$1 [R=301,L]
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+STEP 4 — SSL Activate karo (IMPORTANT!)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Teenon domains pe SSL lagao (free hai Hostinger pe):
+  1. Hostinger → Manage → SSL
+  2. "Install" click karo
+  3. 2-5 minute wait karo
+  Repeat for .info, .online, .pro
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+STEP 5 — NAYA DOMAIN BAAD MEIN ADD KARNA
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Maan lo aage jaake surajgoswami.com buy kiya.
+
+SIRF 2 JAGAH CHANGE KARO:
+
+1. assets/js/domain-config.js kholo:
+   ALL_DOMAINS array mein apna naya domain add karo:
+
+   const ALL_DOMAINS = [
+     'surajgoswami.pro',    // Primary
+     'surajgoswami.online',  // Secondary
+     'surajgoswami.pro',     // Tertiary
+     'surajgoswami.com',     // ← YE ADD KARO (naya domain)
+   ];
+
+   Agar .com ko primary banana hai toh:
+   const PRIMARY_DOMAIN = 'surajgoswami.com';  // ← change karo
+
+2. Hostinger mein naye domain ka redirect setup karo
+   (Same as Step 2 — Option A)
+
+BAS! Website automatically sab domains pe kaam karegi.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+IMPORTANT PLACEHOLDERS JO ABHI BHI CHANGE KARNE HAIN
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  PLACEHOLDER          →   REAL VALUE
+  ─────────────────────────────────────────────────────────
+  917289056643         →   Apna WhatsApp number (e.g. 919876543210)
+  suraj@surajgoswami.pro → Apna actual email
+  G-7289056643         →   Google Analytics ID
+  ca-pub-XXXXXXXX      →   AdSense Publisher ID
+  Razorpay button      →   Razorpay dashboard se real code
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+GOOGLE SEARCH CONSOLE — TEENON DOMAINS ADD KARO
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+1. search.google.com/search-console
+2. "Add Property" → surajgoswami.pro add karo
+3. Sitemap submit karo: https://surajgoswami.pro/sitemap.xml
+4. (Optional) .online aur .pro bhi add karo — Google automatically
+   samjhega ke yeh .info pe redirect ho raha hai
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+VERIFICATION TEST — KAISE CONFIRM KAREIN
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Upload ke baad browser mein test karo:
+
+  http://surajgoswami.online     →  https://surajgoswami.pro  ✅
+  http://www.surajgoswami.pro   →  https://surajgoswami.pro  ✅
+  https://surajgoswami.pro       →  https://surajgoswami.pro  ✅
+  https://surajgoswami.pro/xyz  →  404.html show ho            ✅
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+SUPPORT
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  Koi problem ho toh:
+  📧 suraj@surajgoswami.pro
+  💬 WhatsApp: +91 72890 56643
+  🌐 surajgoswami.pro
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  © 2025 Suraj Goswami. All rights reserved.
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━

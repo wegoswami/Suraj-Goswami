@@ -1,0 +1,17 @@
+{
+  "name": "suraj-goswami-digital",
+  "version": "1.0.0",
+  "description": "Suraj Goswami Digital — Web Design, WordPress Development, Web Hosting, SEO & Digital Growth Services",
+  "type": "module",
+  "main": "server.js",
+  "scripts": {
+    "dev": "node server.js",
+    "build": "node --check server.js",
+    "start": "node server.js",
+    "lint": "node --check server.js"
+  },
+  "dependencies": {
+    "express": "^4.21.2",
+    "multer": "^1.4.5-lts.1"
+  }
+}

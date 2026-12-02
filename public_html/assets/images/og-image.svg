@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630" width="1200" height="630">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0A0F1E"/>
+      <stop offset="100%" stop-color="#1e1b4b"/>
+    </linearGradient>
+    <linearGradient id="txt" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#3B82F6"/>
+      <stop offset="50%" stop-color="#8B5CF6"/>
+      <stop offset="100%" stop-color="#06B6D4"/>
+    </linearGradient>
+  </defs>
+  <rect width="1200" height="630" fill="url(#bg)"/>
+  <rect x="0" y="0" width="1200" height="630" fill="rgba(37,99,235,0.05)"/>
+  <!-- Grid lines -->
+  <line x1="0" y1="210" x2="1200" y2="210" stroke="rgba(255,255,255,0.04)" stroke-width="1"/>
+  <line x1="0" y1="420" x2="1200" y2="420" stroke="rgba(255,255,255,0.04)" stroke-width="1"/>
+  <line x1="400" y1="0" x2="400" y2="630" stroke="rgba(255,255,255,0.04)" stroke-width="1"/>
+  <line x1="800" y1="0" x2="800" y2="630" stroke="rgba(255,255,255,0.04)" stroke-width="1"/>
+  <!-- Badge -->
+  <rect x="100" y="120" width="220" height="36" rx="18" fill="rgba(37,99,235,0.2)" stroke="rgba(37,99,235,0.4)" stroke-width="1"/>
+  <circle cx="122" cy="138" r="5" fill="#06B6D4"/>
+  <text x="145" y="143" font-family="Arial,sans-serif" font-size="13" font-weight="700" fill="#93C5FD" letter-spacing="1">AVAILABLE FOR WORK</text>
+  <!-- Name -->
+  <text x="100" y="230" font-family="Arial Black,sans-serif" font-size="68" font-weight="900" fill="white">Suraj Goswami</text>
+  <!-- Gradient line under name -->
+  <rect x="100" y="245" width="600" height="4" rx="2" fill="url(#txt)"/>
+  <!-- Tagline -->
+  <text x="100" y="310" font-family="Arial,sans-serif" font-size="28" fill="rgba(255,255,255,0.75)">Websites · SEO · AI Tools · Digital Growth</text>
+  <!-- Stats -->
+  <text x="100" y="390" font-family="Arial Black,sans-serif" font-size="42" font-weight="900" fill="#3B82F6">150+</text>
+  <text x="100" y="420" font-family="Arial,sans-serif" font-size="14" fill="rgba(255,255,255,0.5)" letter-spacing="1">PROJECTS</text>
+  <text x="280" y="390" font-family="Arial Black,sans-serif" font-size="42" font-weight="900" fill="#8B5CF6">7+</text>
+  <text x="280" y="420" font-family="Arial,sans-serif" font-size="14" fill="rgba(255,255,255,0.5)" letter-spacing="1">YEARS EXP</text>
+  <text x="420" y="390" font-family="Arial Black,sans-serif" font-size="42" font-weight="900" fill="#06B6D4">98%</text>
+  <text x="420" y="420" font-family="Arial,sans-serif" font-size="14" fill="rgba(255,255,255,0.5)" letter-spacing="1">SATISFACTION</text>
+  <!-- Domain -->
+  <text x="100" y="530" font-family="Arial,sans-serif" font-size="22" font-weight="700" fill="rgba(255,255,255,0.4)">surajgoswami.pro</text>
+  <!-- WhatsApp -->
+  <rect x="800" y="480" width="300" height="56" rx="28" fill="rgba(37,211,102,0.2)" stroke="rgba(37,211,102,0.4)" stroke-width="1"/>
+  <text x="950" y="514" font-family="Arial,sans-serif" font-size="16" font-weight="700" fill="#4ADE80" text-anchor="middle">💬 +91 72890 56643</text>
+</svg>

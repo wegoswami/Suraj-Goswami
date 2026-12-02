@@ -1,0 +1,8 @@
+User-agent: *
+Allow: /
+Disallow: /assets/php/
+Disallow: /admin.html
+Disallow: /assets/shared-components.html
+Disallow: /*.zip
+
+Sitemap: https://surajgoswami.pro/sitemap.xml

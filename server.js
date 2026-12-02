@@ -1,0 +1,775 @@
+import express from 'express';
+import multer from 'multer';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+const PUBLIC_DIR = path.join(__dirname, 'public_html');
+const DATA_DIR = path.join(__dirname, 'data');
+const DOWNLOAD_ZIP_PATH = path.join(PUBLIC_DIR, 'assets', 'downloads', 'surajrank-pro.zip');
+
+const PORT = Number(process.env.PORT) || 3000;
+const HOST = '0.0.0.0';
+
+// Private secrets read strictly from process.env (ephemeral signing key fallback for sessions)
+const SESSION_SECRET = process.env.SESSION_SECRET || crypto.randomBytes(32).toString('hex');
+const ADMIN_USERNAME_ENV = (process.env.ADMIN_USERNAME || 'suraj goswami').trim().toLowerCase();
+const ADMIN_PASSWORD_ENV = process.env.ADMIN_PASSWORD || '';
+const ADMIN_SECRET_TOKEN_ENV = process.env.ADMIN_SECRET_TOKEN || '';
+const RAZORPAY_KEY_ID = process.env.RAZORPAY_KEY_ID || '';
+const RAZORPAY_KEY_SECRET = process.env.RAZORPAY_KEY_SECRET || '';
+
+const app = express();
+const upload = multer();
+
+app.use(express.json({ limit: '5mb' }));
+app.use(express.urlencoded({ extended: true, limit: '5mb' }));
+
+// CORS only for public contact/lead submission endpoints (never wildcard on authenticated routes)
+app.use(['/assets/php/contact.php', '/assets/php/save-lead.php'], (req, res, next) => {
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+  if (req.method === 'OPTIONS') {
+    return res.sendStatus(200);
+  }
+  next();
+});
+
+// Security headers (preserve preview iframe compatibility by omitting X-Frame-Options)
+app.use((req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('Permissions-Policy', 'geolocation=(), microphone=(), camera=()');
+  next();
+});
+
+// ─── Data Persistence Helpers (in-memory + server-side JSON store) ───────────
+function ensureDataDir() {
+  if (!fs.existsSync(DATA_DIR)) {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+  }
+}
+
+function loadJsonStore(filename, fallback) {
+  const filePath = path.join(DATA_DIR, filename);
+  try {
+    if (fs.existsSync(filePath)) {
+      return JSON.parse(fs.readFileSync(filePath, 'utf-8'));
+    }
+  } catch (err) {
+    console.warn(`Warning: failed to read ${filename}:`, err.message);
+  }
+  return fallback;
+}
+
+function saveJsonStore(filename, data) {
+  try {
+    ensureDataDir();
+    fs.writeFileSync(
+      path.join(DATA_DIR, filename),
+      JSON.stringify(data, null, 4),
+      'utf-8'
+    );
+  } catch (err) {
+    console.warn(`Warning: failed to persist ${filename}:`, err.message);
+  }
+}
+
+let leadsStore = loadJsonStore('leads.json', []);
+if (!Array.isArray(leadsStore)) leadsStore = [];
+
+let ordersStore = loadJsonStore('orders.json', {});
+if (!ordersStore || typeof ordersStore !== 'object' || Array.isArray(ordersStore)) {
+  ordersStore = {};
+}
+
+let tokensStore = loadJsonStore('downloads-tokens.json', {});
+if (!tokensStore || typeof tokensStore !== 'object' || Array.isArray(tokensStore)) {
+  tokensStore = {};
+}
+
+let adminAuthStore = loadJsonStore('admin-auth.json', {});
+if (!adminAuthStore || typeof adminAuthStore !== 'object' || Array.isArray(adminAuthStore)) {
+  adminAuthStore = {};
+}
+
+// ─── Auth & Crypto Helpers ───────────────────────────────────────────────────
+function hashPassword(password) {
+  const salt = crypto.randomBytes(16).toString('hex');
+  const hash = crypto.scryptSync(password, salt, 64).toString('hex');
+  return `${salt}:${hash}`;
+}
+
+function verifyPasswordHash(password, stored) {
+  if (!stored || !stored.includes(':')) return false;
+  const [salt, keyHex] = stored.split(':');
+  if (!salt || !keyHex) return false;
+  const derived = crypto.scryptSync(password, salt, 64);
+  const keyBuf = Buffer.from(keyHex, 'hex');
+  return derived.length === keyBuf.length && crypto.timingSafeEqual(derived, keyBuf);
+}
+
+function timingSafeCompareStr(a, b) {
+  const aBuf = Buffer.from(String(a || ''), 'utf8');
+  const bBuf = Buffer.from(String(b || ''), 'utf8');
+  if (aBuf.length !== bBuf.length || aBuf.length === 0) return false;
+  return crypto.timingSafeEqual(aBuf, bBuf);
+}
+
+function issueSessionToken(username) {
+  const payload = Buffer.from(
+    JSON.stringify({
+      sub: username,
+      exp: Date.now() + 12 * 60 * 60 * 1000,
+    }),
+    'utf8'
+  ).toString('base64url');
+  const sig = crypto.createHmac('sha256', SESSION_SECRET).update(payload).digest('base64url');
+  return `${payload}.${sig}`;
+}
+
+function verifySessionToken(token) {
+  if (!token || typeof token !== 'string' || !token.includes('.')) return null;
+  const [payload, sig] = token.split('.');
+  if (!payload || !sig) return null;
+  const expectedSig = crypto.createHmac('sha256', SESSION_SECRET).update(payload).digest('base64url');
+  if (!timingSafeCompareStr(sig, expectedSig)) return null;
+  try {
+    const parsed = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
+    if (!parsed || typeof parsed.exp !== 'number' || parsed.exp < Date.now()) {
+      return null;
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function extractBearerToken(req) {
+  const auth = req.headers.authorization || '';
+  if (auth.startsWith('Bearer ')) {
+    return auth.slice(7).trim();
+  }
+  return '';
+}
+
+function requireAdminAuth(req, res, next) {
+  const token = extractBearerToken(req);
+  if (!token) {
+    return res.status(401).json({ success: false, message: 'Unauthorized', msg: 'Unauthorized' });
+  }
+  const session = verifySessionToken(token);
+  if (session) {
+    req.adminUser = session.sub;
+    return next();
+  }
+  if (ADMIN_SECRET_TOKEN_ENV && timingSafeCompareStr(token, ADMIN_SECRET_TOKEN_ENV)) {
+    req.adminUser = 'api-token';
+    return next();
+  }
+  return res.status(403).json({ success: false, message: 'Unauthorized', msg: 'Unauthorized' });
+}
+
+// ─── Input & Path Helpers ────────────────────────────────────────────────────
+function sanitizeInput(val) {
+  if (val === undefined || val === null) return '';
+  return String(val)
+    .replace(/<[^>]*>/g, '')
+    .trim()
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#039;');
+}
+
+function formatDateTime(date = new Date()) {
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
+}
+
+function makeSlug(str) {
+  return String(str)
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9\s-]/g, '')
+    .replace(/\s+/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^-+|-+$/g, '');
+}
+
+function resolveInsideDir(baseDir, targetRelativePath) {
+  const resolvedBase = path.resolve(baseDir);
+  const resolvedTarget = path.resolve(resolvedBase, targetRelativePath);
+  if (!resolvedTarget.startsWith(resolvedBase + path.sep)) {
+    return null;
+  }
+  return resolvedTarget;
+}
+
+// ─── Admin Authentication Routes (Server-Side Verified) ──────────────────────
+
+app.get('/api/admin/status', (req, res) => {
+  const configured = Boolean(ADMIN_PASSWORD_ENV || adminAuthStore.passwordHash);
+  return res.json({ configured });
+});
+
+app.post('/api/admin/claim', (req, res) => {
+  if (ADMIN_PASSWORD_ENV || adminAuthStore.passwordHash) {
+    return res.status(403).json({
+      success: false,
+      message: 'Admin account is already configured.',
+    });
+  }
+
+  const username = String(req.body?.username || '').trim().toLowerCase();
+  const password = String(req.body?.password || '');
+
+  if (!username || username.length < 2) {
+    return res.status(400).json({ success: false, message: 'Enter a valid username.' });
+  }
+  if (password.length < 6) {
+    return res.status(400).json({ success: false, message: 'Password must be at least 6 characters.' });
+  }
+
+  adminAuthStore = {
+    username,
+    passwordHash: hashPassword(password),
+    claimedAt: formatDateTime(),
+  };
+  saveJsonStore('admin-auth.json', adminAuthStore);
+
+  const token = issueSessionToken(username);
+  return res.json({ success: true, token, username });
+});
+
+app.post('/api/admin/login', (req, res) => {
+  const configured = Boolean(ADMIN_PASSWORD_ENV || adminAuthStore.passwordHash);
+  if (!configured) {
+    return res.status(409).json({
+      success: false,
+      needsSetup: true,
+      message: 'Admin password not yet set. Please complete initial setup.',
+    });
+  }
+
+  const username = String(req.body?.username || '').trim().toLowerCase();
+  const password = String(req.body?.password || '');
+
+  let isValid = false;
+  if (ADMIN_PASSWORD_ENV) {
+    isValid =
+      timingSafeCompareStr(username, ADMIN_USERNAME_ENV) &&
+      timingSafeCompareStr(password, ADMIN_PASSWORD_ENV);
+  } else if (adminAuthStore.passwordHash) {
+    isValid =
+      timingSafeCompareStr(username, adminAuthStore.username || ADMIN_USERNAME_ENV) &&
+      verifyPasswordHash(password, adminAuthStore.passwordHash);
+  }
+
+  if (!isValid) {
+    return res.status(401).json({ success: false, message: 'Wrong username or password!' });
+  }
+
+  const token = issueSessionToken(username);
+  return res.json({ success: true, token, username });
+});
+
+app.post('/api/admin/change-password', requireAdminAuth, (req, res) => {
+  if (ADMIN_PASSWORD_ENV) {
+    return res.status(400).json({
+      success: false,
+      message: 'Password is managed via the ADMIN_PASSWORD environment secret.',
+    });
+  }
+
+  const newPassword = String(req.body?.newPassword || '');
+  if (newPassword.length < 6) {
+    return res.status(400).json({ success: false, message: 'Minimum 6 characters chahiye!' });
+  }
+
+  const currentUser = adminAuthStore.username || req.adminUser || ADMIN_USERNAME_ENV;
+  adminAuthStore = {
+    username: currentUser,
+    passwordHash: hashPassword(newPassword),
+    updatedAt: formatDateTime(),
+  };
+  saveJsonStore('admin-auth.json', adminAuthStore);
+  return res.json({ success: true, message: 'Password update ho gaya!' });
+});
+
+// ─── Public Payment Config Helper ────────────────────────────────────────────
+app.get('/api/payment-config', (req, res) => {
+  return res.json({
+    keyId: RAZORPAY_KEY_ID || '',
+  });
+});
+
+// ─── Migrated PHP Endpoints ──────────────────────────────────────────────────
+
+// POST /assets/php/contact.php
+app.post('/assets/php/contact.php', upload.none(), (req, res) => {
+  const name = sanitizeInput(req.body?.name);
+  const email = sanitizeInput(req.body?.email);
+  const phone = sanitizeInput(req.body?.phone);
+  const service = sanitizeInput(req.body?.service);
+  const budget = sanitizeInput(req.body?.budget);
+  const message = sanitizeInput(req.body?.message);
+
+  if (!name || !email || !message) {
+    return res.json({ success: false, message: 'Required fields missing' });
+  }
+  const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+  if (!emailRegex.test(email)) {
+    return res.json({ success: false, message: 'Invalid email' });
+  }
+
+  let newId = 1;
+  for (const l of leadsStore) {
+    if (typeof l.id === 'number' && l.id >= newId) {
+      newId = l.id + 1;
+    }
+  }
+
+  leadsStore.push({
+    id: newId,
+    name,
+    email,
+    ph: phone,
+    sv: service || 'General Enquiry',
+    bg: budget,
+    st: 'hot',
+    dt: formatDateTime(),
+    mg: message,
+  });
+
+  saveJsonStore('leads.json', leadsStore);
+  return res.json({ success: true, message: 'Message sent successfully!' });
+});
+
+// POST /assets/php/save-lead.php
+app.post('/assets/php/save-lead.php', upload.none(), (req, res) => {
+  const name = sanitizeInput(req.body?.name);
+  const email = sanitizeInput(req.body?.email);
+  const phone = sanitizeInput(req.body?.phone);
+  const service = sanitizeInput(req.body?.service);
+  const message = sanitizeInput(req.body?.message);
+  const budget = sanitizeInput(req.body?.budget);
+
+  if (!name || !message) {
+    return res.json({ success: false, message: 'Required fields missing' });
+  }
+
+  let newId = 1;
+  for (const l of leadsStore) {
+    if (typeof l.id === 'number' && l.id >= newId) {
+      newId = l.id + 1;
+    }
+  }
+
+  leadsStore.push({
+    id: newId,
+    name,
+    email,
+    ph: phone,
+    sv: service || 'General Enquiry',
+    bg: budget,
+    st: 'hot',
+    dt: formatDateTime(),
+    mg: message,
+  });
+
+  saveJsonStore('leads.json', leadsStore);
+  return res.json({ success: true, message: 'Lead saved' });
+});
+
+// GET /assets/php/leads.php (Admin authenticated)
+app.get('/assets/php/leads.php', requireAdminAuth, (req, res) => {
+  const sorted = [...leadsStore].sort((a, b) => (b.id || 0) - (a.id || 0));
+  return res.json({ success: true, leads: sorted });
+});
+
+// POST /assets/php/leads.php (Admin authenticated)
+app.post('/assets/php/leads.php', requireAdminAuth, (req, res) => {
+  const data = req.body || {};
+  const action = String(data.action || '');
+
+  if (action === 'update_status') {
+    const id = parseInt(data.id, 10) || 0;
+    const allowedStatuses = new Set(['hot', 'warm', 'converted', 'cold']);
+    const status = allowedStatuses.has(String(data.status)) ? String(data.status) : 'hot';
+    leadsStore = leadsStore.map((l) => (l.id === id ? { ...l, st: status } : l));
+    saveJsonStore('leads.json', leadsStore);
+    return res.json({ success: true });
+  }
+
+  if (action === 'delete') {
+    const id = parseInt(data.id, 10) || 0;
+    leadsStore = leadsStore.filter((l) => l.id !== id);
+    saveJsonStore('leads.json', leadsStore);
+    return res.json({ success: true });
+  }
+
+  if (action === 'add') {
+    let newId = 1;
+    for (const l of leadsStore) {
+      if (typeof l.id === 'number' && l.id >= newId) {
+        newId = l.id + 1;
+      }
+    }
+    leadsStore.push({
+      id: newId,
+      name: sanitizeInput(data.name),
+      ph: sanitizeInput(data.ph),
+      sv: sanitizeInput(data.sv),
+      bg: sanitizeInput(data.bg),
+      st: 'hot',
+      dt: formatDateTime(),
+      mg: sanitizeInput(data.mg),
+    });
+    saveJsonStore('leads.json', leadsStore);
+    return res.json({ success: true });
+  }
+
+  return res.json({ success: false, message: 'Unknown action' });
+});
+
+// POST /assets/php/create-order.php
+app.post('/assets/php/create-order.php', async (req, res) => {
+  if (!RAZORPAY_KEY_ID || !RAZORPAY_KEY_SECRET) {
+    return res.json({
+      success: false,
+      msg: 'Server not configured: RAZORPAY_KEY_ID / RAZORPAY_KEY_SECRET missing in environment',
+    });
+  }
+
+  const data = req.body || {};
+  const product = String(data.product || 'Payment').trim();
+  let amount = parseFloat(data.amount || 0);
+
+  const LOCKED_PRICES = {
+    'surajrank pro': 1999,
+  };
+  for (const [needle, price] of Object.entries(LOCKED_PRICES)) {
+    if (product.toLowerCase().includes(needle)) {
+      amount = price;
+      break;
+    }
+  }
+
+  if (!Number.isFinite(amount) || amount < 1) {
+    return res.json({ success: false, msg: 'Invalid amount' });
+  }
+
+  const amountPaise = Math.round(amount * 100);
+  const authHeader = 'Basic ' + Buffer.from(`${RAZORPAY_KEY_ID}:${RAZORPAY_KEY_SECRET}`).toString('base64');
+
+  try {
+    const response = await fetch('https://api.razorpay.com/v1/orders', {
+      method: 'POST',
+      headers: {
+        Authorization: authHeader,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        amount: amountPaise,
+        currency: 'INR',
+        notes: { product },
+      }),
+    });
+
+    const order = await response.json();
+    if (!order || !order.id) {
+      return res.json({ success: false, msg: 'Razorpay order creation failed' });
+    }
+
+    ordersStore[order.id] = {
+      product,
+      amount,
+      created: formatDateTime(),
+    };
+    saveJsonStore('orders.json', ordersStore);
+
+    return res.json({
+      success: true,
+      order_id: order.id,
+      amount,
+    });
+  } catch (err) {
+    return res.json({ success: false, msg: 'Razorpay order create failed' });
+  }
+});
+
+// POST /assets/php/verify-payment.php
+app.post('/assets/php/verify-payment.php', (req, res) => {
+  if (!RAZORPAY_KEY_SECRET) {
+    return res.status(500).json({ success: false, msg: 'Server not configured: RAZORPAY_KEY_SECRET missing' });
+  }
+
+  const data = req.body || {};
+  const orderId = String(data.razorpay_order_id || '').trim();
+  const paymentId = String(data.razorpay_payment_id || '').trim();
+  const signature = String(data.razorpay_signature || '').trim();
+
+  if (!orderId || !paymentId || !signature) {
+    return res.json({ success: false, msg: 'Missing verification fields' });
+  }
+
+  const expected = crypto
+    .createHmac('sha256', RAZORPAY_KEY_SECRET)
+    .update(`${orderId}|${paymentId}`)
+    .digest('hex');
+
+  const isValid = timingSafeCompareStr(expected, signature);
+
+  if (!isValid) {
+    return res.status(403).json({
+      success: false,
+      msg: 'Signature verification failed — payment could not be confirmed as genuine',
+    });
+  }
+
+  const order = ordersStore[orderId] || null;
+  const result = { success: true, msg: 'Payment verified' };
+
+  if (order && String(order.product || '').toLowerCase().includes('surajrank')) {
+    const token = crypto.randomBytes(24).toString('hex');
+    tokensStore[token] = {
+      order_id: orderId,
+      payment_id: paymentId,
+      product: order.product,
+      created: formatDateTime(),
+      downloads: 0,
+    };
+    saveJsonStore('downloads-tokens.json', tokensStore);
+    result.download_token = token;
+  }
+
+  return res.json(result);
+});
+
+// GET /assets/php/download-theme.php
+app.get('/assets/php/download-theme.php', (req, res) => {
+  const token = String(req.query?.token || '').trim();
+
+  if (!token || !/^[a-f0-9]{48}$/.test(token)) {
+    res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+    return res.status(403).send(
+      'Invalid ya missing download link. Agar aapne payment kiya hai, WhatsApp par contact karo: https://wa.me/917289056643'
+    );
+  }
+
+  const entry = tokensStore[token];
+  if (!entry) {
+    res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+    return res.status(403).send(
+      'Ye download link invalid hai ya expire ho chuka hai. WhatsApp par contact karo: https://wa.me/917289056643'
+    );
+  }
+
+  const createdTs = Date.parse(entry.created.replace(' ', 'T') + 'Z');
+  const expired = Number.isFinite(createdTs) && (Date.now() - createdTs) > 30 * 24 * 3600 * 1000;
+  const tooMany = (entry.downloads || 0) >= 10;
+
+  if (expired || tooMany) {
+    res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+    return res.status(403).send(
+      'Is link ki download limit ya validity khatam ho gayi hai. WhatsApp par contact karo aur naya link paao: https://wa.me/917289056643'
+    );
+  }
+
+  if (!fs.existsSync(DOWNLOAD_ZIP_PATH)) {
+    return res.status(404).send('File not found. WhatsApp par contact karo: https://wa.me/917289056643');
+  }
+
+  tokensStore[token].downloads = (entry.downloads || 0) + 1;
+  tokensStore[token].last_download = formatDateTime();
+  saveJsonStore('downloads-tokens.json', tokensStore);
+
+  res.setHeader('Content-Description', 'File Transfer');
+  res.setHeader('Content-Type', 'application/zip');
+  res.setHeader('Content-Disposition', 'attachment; filename="SurajRank-Pro.zip"');
+  res.setHeader('Cache-Control', 'no-cache, must-revalidate');
+  return res.sendFile(DOWNLOAD_ZIP_PATH);
+});
+
+// POST /assets/php/publish.php (Admin authenticated)
+app.post('/assets/php/publish.php', requireAdminAuth, (req, res) => {
+  const data = req.body || {};
+  const html = String(data.html || '');
+  const title = String(data.title || '');
+  const meta = String(data.meta || '');
+  const cat = String(data.cat || 'Blog');
+  const emoji = String(data.emoji || '📝');
+  const words = parseInt(data.words, 10) || 0;
+
+  if (!html || !title) {
+    return res.json({ success: false, msg: 'Missing data — title ya content khaali hai' });
+  }
+
+  const slug = makeSlug(data.slug || title);
+  if (!slug) {
+    return res.json({ success: false, msg: 'Slug generate nahi hua — title check karo' });
+  }
+
+  const now = new Date();
+  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const today = `${months[now.getMonth()]} ${now.getDate()}, ${now.getFullYear()}`;
+  const todayIso = now.toISOString().slice(0, 10);
+  const readMin = Math.max(1, Math.round(words / 200));
+  const postUrl = `https://surajgoswami.pro/blogs/${slug}.html`;
+
+  const results = [];
+  const blogsDir = path.join(PUBLIC_DIR, 'blogs');
+  const targetFile = resolveInsideDir(blogsDir, `${slug}.html`);
+  if (!targetFile) {
+    return res.status(400).json({ success: false, msg: 'Invalid slug path' });
+  }
+
+  try {
+    if (!fs.existsSync(blogsDir)) fs.mkdirSync(blogsDir, { recursive: true });
+    fs.writeFileSync(targetFile, html, 'utf-8');
+    results.push(`✅ Post file saved: blogs/${slug}.html`);
+  } catch (err) {
+    return res.json({ success: false, msg: '❌ Post file write failed' });
+  }
+
+  const blogFile = path.join(PUBLIC_DIR, 'blog.html');
+  if (fs.existsSync(blogFile)) {
+    const blogHtml = fs.readFileSync(blogFile, 'utf-8');
+    const catMap = {
+      SEO: 'seo',
+      'Web Design': 'web',
+      'AI Tools': 'ai',
+      WordPress: 'wordpress',
+      'Online Earning': 'earning',
+      'Digital Marketing': 'marketing',
+      Blogging: 'blogging',
+    };
+    const catSlug = catMap[cat] || cat.toLowerCase().replace(/\s+/g, '-');
+    const shortMeta = meta.slice(0, 120);
+    const escapeHtml = (s) =>
+      String(s)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+
+    const newCard = `\n          <div class="blog-card" data-category="${catSlug}" data-aos>\n            <div class="blog-thumb"><div class="blog-thumb-overlay"></div>${escapeHtml(emoji)}</div>\n            <div class="blog-body">\n              <div class="blog-category">${escapeHtml(cat)}</div>\n              <h3><a href="blogs/${slug}.html">${escapeHtml(title)}</a></h3>\n              <p>${escapeHtml(shortMeta)}</p>\n              <div class="blog-meta"><span>📅 ${today}</span><span>⏱️ ${readMin} min</span></div>\n            </div>\n          </div>`;
+
+    const updated = blogHtml.replace(/(<div class="blog-grid"[^>]*>)/, `$1${newCard}`);
+    if (updated !== blogHtml) {
+      fs.writeFileSync(blogFile, updated, 'utf-8');
+      results.push('✅ blog.html updated — card added');
+    } else {
+      results.push('⚠️ blog.html mein blog-grid nahi mila');
+    }
+  } else {
+    results.push('⚠️ blog.html not found');
+  }
+
+  const sitemapFile = path.join(PUBLIC_DIR, 'sitemap.xml');
+  if (fs.existsSync(sitemapFile)) {
+    let sitemap = fs.readFileSync(sitemapFile, 'utf-8');
+    if (!sitemap.includes(`${slug}.html`)) {
+      const newUrl = `\n  <url><loc>${postUrl}</loc><lastmod>${todayIso}</lastmod><changefreq>monthly</changefreq><priority>0.8</priority></url>`;
+      sitemap = sitemap.replace('</urlset>', `${newUrl}\n</urlset>`);
+      fs.writeFileSync(sitemapFile, sitemap, 'utf-8');
+      results.push('✅ sitemap.xml updated');
+    } else {
+      results.push('✅ sitemap.xml — URL already present');
+    }
+  } else {
+    results.push('⚠️ sitemap.xml not found');
+  }
+
+  return res.json({
+    success: true,
+    msg: 'Published!',
+    url: postUrl,
+    slug,
+    results,
+  });
+});
+
+// GET /assets/php/get-post.php (Admin authenticated)
+app.get('/assets/php/get-post.php', requireAdminAuth, (req, res) => {
+  const slug = String(req.query?.slug || '').toLowerCase().replace(/[^a-z0-9-]/g, '');
+  const blogsDir = path.join(PUBLIC_DIR, 'blogs');
+  const filepath = slug ? resolveInsideDir(blogsDir, `${slug}.html`) : null;
+
+  if (!filepath || !fs.existsSync(filepath)) {
+    return res.json({ success: false, msg: `Post file nahi mili: blogs/${slug}.html` });
+  }
+
+  const html = fs.readFileSync(filepath, 'utf-8');
+  const bodyMatch = html.match(/<div class="article-body">([\s\S]*?)<\/div>\s*\n\s*<div class="author-box/);
+  const titleMatch = html.match(/<h1 class="article-title">([\s\S]*?)<\/h1>/);
+  const metaMatch = html.match(/<meta name="description" content="([^"]+)"/);
+  const catMatch = html.match(/<div class="article-category">([\s\S]*?)<\/div>/);
+
+  const stripTags = (s) => (s ? s.replace(/<[^>]+>/g, '').trim() : '');
+
+  return res.json({
+    success: true,
+    title: titleMatch ? stripTags(titleMatch[1]) : '',
+    body: bodyMatch ? bodyMatch[1].trim() : '',
+    meta: metaMatch ? metaMatch[1] : '',
+    cat: catMatch ? stripTags(catMatch[1]) : '',
+    slug,
+  });
+});
+
+// ─── Protect sensitive files & internal setup docs ───────────────────────────
+app.use((req, res, next) => {
+  const reqPath = req.path.toLowerCase();
+  if (
+    (reqPath.startsWith('/assets/downloads/') && reqPath.endsWith('.zip')) ||
+    (reqPath.startsWith('/assets/php/') && (reqPath.endsWith('.json') || reqPath.endsWith('config.php'))) ||
+    reqPath.endsWith('.htaccess') ||
+    reqPath === '/readme.txt' ||
+    reqPath === '/domain-setup-guide.txt'
+  ) {
+    return res.status(403).send('Forbidden');
+  }
+  next();
+});
+
+// ─── Short URL Redirects (.htaccess STEP 3.5 parity) ─────────────────────────
+const REDIRECTS = {
+  '/web-development': '/blogs/web-development-services-complete-guide-for-modern-businesses.html',
+  '/web-hosting': '/web-hosting-india.html',
+  '/wordpress-developer': '/blogs/wordpress-developer-guide-build-professional-websites.html',
+  '/website-developer': '/blogs/website-developer-in-india-expert-web-services.html',
+  '/how-to-rank-your-website-on-google': '/blogs/how-to-rank-your-website-on-google-a-complete-beginners-seo-guide.html',
+  '/how-to-rank-my-website-in-google': '/blogs/how-to-rank-my-website-in-google-12-proven-seo-tips-that-work.html',
+};
+
+app.use((req, res, next) => {
+  const cleanPath = req.path.length > 1 ? req.path.replace(/\/+$/, '') : req.path;
+  if (REDIRECTS[cleanPath]) {
+    return res.redirect(301, REDIRECTS[cleanPath]);
+  }
+  next();
+});
+
+// ─── Static Site + Clean Extensionless URLs ──────────────────────────────────
+app.use(express.static(PUBLIC_DIR, { extensions: ['html'] }));
+
+// ─── 404 Fallback ────────────────────────────────────────────────────────────
+app.use((req, res) => {
+  const notFoundPage = path.join(PUBLIC_DIR, '404.html');
+  if (fs.existsSync(notFoundPage)) {
+    return res.status(404).sendFile(notFoundPage);
+  }
+  return res.status(404).send('404 Not Found');
+});
+
+app.listen(PORT, HOST, () => {
+  console.log(`Suraj Goswami Digital running at http://${HOST}:${PORT}`);
+});
