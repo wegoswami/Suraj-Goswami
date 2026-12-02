@@ -975,4 +975,15 @@ document.addEventListener('DOMContentLoaded', () => {
 
     applyFaqFilter('');
   }
+
+  /* 6. Interactive On-Demand Instagram Reel Player */
+  const reelLoadBtn = document.getElementById('reel-load-btn');
+  const reelStage = document.getElementById('reel-stage');
+  if (reelLoadBtn && reelStage) {
+    reelLoadBtn.addEventListener('click', () => {
+      const embedUrl = reelLoadBtn.dataset.reelEmbed;
+      if (!embedUrl) return;
+      reelStage.innerHTML = `<iframe src="${embedUrl}" title="TechGoswamee Featured Instagram Reel" allow="autoplay; clipboard-write; encrypted-media; picture-in-picture; web-share" allowfullscreen loading="lazy"></iframe>`;
+    });
+  }
 });
