@@ -981,9 +981,15 @@ document.addEventListener('DOMContentLoaded', () => {
   const reelStage = document.getElementById('reel-stage');
   if (reelLoadBtn && reelStage) {
     reelLoadBtn.addEventListener('click', () => {
-      const embedUrl = reelLoadBtn.dataset.reelEmbed;
-      if (!embedUrl) return;
-      reelStage.innerHTML = `<iframe src="${embedUrl}" title="TechGoswamee Featured Instagram Reel" allow="autoplay; clipboard-write; encrypted-media; picture-in-picture; web-share" allowfullscreen loading="lazy"></iframe>`;
+      const embedUrl = reelLoadBtn.dataset.reelEmbed || '';
+      if (!/^https:\/\/www\.instagram\.com\/reel\/[A-Za-z0-9_-]+\/embed/.test(embedUrl)) return;
+      const frame = document.createElement('iframe');
+      frame.src = embedUrl;
+      frame.title = 'TechGoswamee Featured Instagram Reel';
+      frame.setAttribute('allow', 'autoplay; clipboard-write; encrypted-media; picture-in-picture; web-share');
+      frame.setAttribute('allowfullscreen', '');
+      frame.setAttribute('loading', 'lazy');
+      reelStage.replaceChildren(frame);
     });
   }
 });

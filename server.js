@@ -1,5 +1,6 @@
 import express from 'express';
 import multer from 'multer';
+import QRCode from 'qrcode';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -8,12 +9,24 @@ import { fileURLToPath } from 'node:url';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
+// Auto-load local .env file if present (Node 22 built-in loader)
+const LOCAL_ENV_PATH = path.join(__dirname, '.env');
+if (fs.existsSync(LOCAL_ENV_PATH) && typeof process.loadEnvFile === 'function') {
+  try {
+    process.loadEnvFile(LOCAL_ENV_PATH);
+  } catch (err) {
+    console.warn('Warning: could not parse .env file:', err.message);
+  }
+}
+
 const PUBLIC_DIR = path.join(__dirname, 'public_html');
 const DATA_DIR = path.join(__dirname, 'data');
 const DOWNLOAD_ZIP_PATH = path.join(PUBLIC_DIR, 'assets', 'downloads', 'surajrank-pro.zip');
 
 const PORT = Number(process.env.PORT) || 3000;
 const HOST = '0.0.0.0';
+const MERCHANT_UPI_ID = 'suraj1461997-3@okhdfcbank';
+const MERCHANT_NAME = 'Suraj Goswami Digital';
 
 // Private secrets read strictly from process.env (ephemeral signing key fallback for sessions)
 const SESSION_SECRET = process.env.SESSION_SECRET || crypto.randomBytes(32).toString('hex');
@@ -24,6 +37,8 @@ const RAZORPAY_KEY_ID = process.env.RAZORPAY_KEY_ID || '';
 const RAZORPAY_KEY_SECRET = process.env.RAZORPAY_KEY_SECRET || '';
 
 const app = express();
+app.disable('x-powered-by');
+app.set('trust proxy', 1);
 const upload = multer();
 
 app.use(express.json({ limit: '5mb' }));
@@ -43,10 +58,51 @@ app.use(['/assets/php/contact.php', '/assets/php/save-lead.php'], (req, res, nex
 // Security headers (preserve preview iframe compatibility by omitting X-Frame-Options)
 app.use((req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-DNS-Prefetch-Control', 'off');
+  res.setHeader('X-Permitted-Cross-Domain-Policies', 'none');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   res.setHeader('Permissions-Policy', 'geolocation=(), microphone=(), camera=()');
   next();
 });
+
+// ─── Sliding-Window Rate Limiter (Brute-Force & Spam Shield) ─────────────────
+const rateBuckets = new Map();
+function createRateLimiter(windowMs, maxRequests, errorMessage) {
+  return (req, res, next) => {
+    const ip = String(req.ip || req.socket?.remoteAddress || 'unknown');
+    const key = `${req.path}:${ip}`;
+    const now = Date.now();
+    let bucket = rateBuckets.get(key);
+    if (!bucket || now - bucket.start > windowMs) {
+      bucket = { start: now, count: 0 };
+    }
+    bucket.count += 1;
+    rateBuckets.set(key, bucket);
+    if (rateBuckets.size > 5000) {
+      for (const [k, v] of rateBuckets.entries()) {
+        if (now - v.start > windowMs) rateBuckets.delete(k);
+      }
+    }
+    if (bucket.count > maxRequests) {
+      return res.status(429).json({ success: false, message: errorMessage, msg: errorMessage });
+    }
+    next();
+  };
+}
+
+const authRateLimit = createRateLimiter(
+  15 * 60 * 1000,
+  12,
+  'Too many authentication attempts. Please wait 15 minutes before trying again.'
+);
+const publicWriteRateLimit = createRateLimiter(
+  10 * 60 * 1000,
+  25,
+  'Too many submissions from your connection. Please wait a few minutes.'
+);
+
+app.use(['/api/admin/login', '/api/admin/claim'], authRateLimit);
+app.use(['/assets/php/contact.php', '/assets/php/save-lead.php', '/assets/php/create-order.php', '/api/upi-submit'], publicWriteRateLimit);
 
 // ─── Data Persistence Helpers (in-memory + server-side JSON store) ───────────
 function ensureDataDir() {
@@ -303,11 +359,48 @@ app.post('/api/admin/change-password', requireAdminAuth, (req, res) => {
   return res.json({ success: true, message: 'Password update ho gaya!' });
 });
 
-// ─── Public Payment Config Helper ────────────────────────────────────────────
+// ─── Public Payment Config & UPI Helpers ─────────────────────────────────────
 app.get('/api/payment-config', (req, res) => {
   return res.json({
     keyId: RAZORPAY_KEY_ID || '',
+    configured: Boolean(RAZORPAY_KEY_ID && RAZORPAY_KEY_SECRET),
+    upiId: MERCHANT_UPI_ID,
+    merchantName: MERCHANT_NAME,
   });
+});
+
+app.get('/api/upi-qr', async (req, res) => {
+  const rawAmount = parseFloat(String(req.query?.amount || '0'));
+  const amount = Number.isFinite(rawAmount) && rawAmount >= 1 && rawAmount <= 1000000
+    ? Math.round(rawAmount * 100) / 100
+    : 0;
+  const noteRaw = sanitizeInput(req.query?.note || req.query?.plan || 'Service Payment').slice(0, 60);
+
+  const params = new URLSearchParams({
+    pa: MERCHANT_UPI_ID,
+    pn: MERCHANT_NAME,
+    tn: noteRaw || 'Service Payment',
+    cu: 'INR',
+  });
+  if (amount > 0) {
+    params.set('am', String(amount));
+  }
+  const upiUri = `upi://pay?${params.toString()}`;
+
+  try {
+    const svg = await QRCode.toString(upiUri, {
+      type: 'svg',
+      margin: 2,
+      width: 220,
+      errorCorrectionLevel: 'M',
+      color: { dark: '#0B1220', light: '#FFFFFF' },
+    });
+    res.setHeader('Content-Type', 'image/svg+xml; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-store');
+    return res.send(svg);
+  } catch (err) {
+    return res.status(500).send('QR generation failed');
+  }
 });
 
 // ─── Migrated PHP Endpoints ──────────────────────────────────────────────────
@@ -449,7 +542,11 @@ app.post('/assets/php/create-order.php', async (req, res) => {
   }
 
   const data = req.body || {};
-  const product = String(data.product || 'Payment').trim();
+  const product = sanitizeInput(data.product || 'Payment') || 'Payment';
+  const customerName = sanitizeInput(data.name || '');
+  const customerPhone = sanitizeInput(data.phone || '');
+  const customerEmail = sanitizeInput(data.email || '');
+  const customerNote = sanitizeInput(data.note || '');
   let amount = parseFloat(data.amount || 0);
 
   const LOCKED_PRICES = {
@@ -479,7 +576,7 @@ app.post('/assets/php/create-order.php', async (req, res) => {
       body: JSON.stringify({
         amount: amountPaise,
         currency: 'INR',
-        notes: { product },
+        notes: { product, customer_name: customerName, phone: customerPhone },
       }),
     });
 
@@ -491,6 +588,14 @@ app.post('/assets/php/create-order.php', async (req, res) => {
     ordersStore[order.id] = {
       product,
       amount,
+      method: 'razorpay',
+      status: 'created',
+      customer: {
+        name: customerName,
+        phone: customerPhone,
+        email: customerEmail,
+        note: customerNote,
+      },
       created: formatDateTime(),
     };
     saveJsonStore('orders.json', ordersStore);
@@ -499,6 +604,7 @@ app.post('/assets/php/create-order.php', async (req, res) => {
       success: true,
       order_id: order.id,
       amount,
+      key_id: RAZORPAY_KEY_ID,
     });
   } catch (err) {
     return res.json({ success: false, msg: 'Razorpay order create failed' });
@@ -516,8 +622,8 @@ app.post('/assets/php/verify-payment.php', (req, res) => {
   const paymentId = String(data.razorpay_payment_id || '').trim();
   const signature = String(data.razorpay_signature || '').trim();
 
-  if (!orderId || !paymentId || !signature) {
-    return res.json({ success: false, msg: 'Missing verification fields' });
+  if (!/^[a-zA-Z0-9_]{6,64}$/.test(orderId) || !/^[a-zA-Z0-9_]{6,64}$/.test(paymentId) || !/^[a-fA-F0-9]{32,128}$/.test(signature)) {
+    return res.status(400).json({ success: false, msg: 'Missing or invalid verification fields' });
   }
 
   const expected = crypto
@@ -535,22 +641,211 @@ app.post('/assets/php/verify-payment.php', (req, res) => {
   }
 
   const order = ordersStore[orderId] || null;
+  if (order) {
+    ordersStore[orderId] = {
+      ...order,
+      status: 'paid',
+      payment_id: paymentId,
+      verified_at: order.verified_at || formatDateTime(),
+    };
+  } else {
+    ordersStore[orderId] = {
+      product: 'Razorpay Payment',
+      amount: 0,
+      method: 'razorpay',
+      status: 'paid',
+      payment_id: paymentId,
+      created: formatDateTime(),
+      verified_at: formatDateTime(),
+    };
+  }
+
   const result = { success: true, msg: 'Payment verified' };
 
   if (order && String(order.product || '').toLowerCase().includes('surajrank')) {
-    const token = crypto.randomBytes(24).toString('hex');
-    tokensStore[token] = {
-      order_id: orderId,
-      payment_id: paymentId,
-      product: order.product,
-      created: formatDateTime(),
-      downloads: 0,
-    };
-    saveJsonStore('downloads-tokens.json', tokensStore);
-    result.download_token = token;
+    if (order.download_token && tokensStore[order.download_token]) {
+      result.download_token = order.download_token;
+    } else {
+      const token = crypto.randomBytes(24).toString('hex');
+      tokensStore[token] = {
+        order_id: orderId,
+        payment_id: paymentId,
+        product: order.product,
+        created: formatDateTime(),
+        downloads: 0,
+      };
+      saveJsonStore('downloads-tokens.json', tokensStore);
+      ordersStore[orderId].download_token = token;
+      result.download_token = token;
+    }
   }
 
+  saveJsonStore('orders.json', ordersStore);
   return res.json(result);
+});
+
+// POST /api/upi-submit (Direct UPI UTR Submission & Recording)
+app.post('/api/upi-submit', (req, res) => {
+  const data = req.body || {};
+  const name = sanitizeInput(data.name);
+  const phone = sanitizeInput(data.phone);
+  const email = sanitizeInput(data.email);
+  const note = sanitizeInput(data.note);
+  const product = sanitizeInput(data.product || 'Service Payment') || 'Service Payment';
+  const utrRaw = String(data.utr || '').trim().toUpperCase().replace(/[^A-Z0-9-]/g, '');
+
+  let amount = parseFloat(data.amount || 0);
+  const LOCKED_PRICES = { 'surajrank pro': 1999 };
+  for (const [needle, price] of Object.entries(LOCKED_PRICES)) {
+    if (product.toLowerCase().includes(needle)) {
+      amount = price;
+      break;
+    }
+  }
+
+  if (!name || name.length < 2) {
+    return res.status(400).json({ success: false, msg: 'Please enter your full name.' });
+  }
+  if (!phone || phone.replace(/\D/g, '').length < 10) {
+    return res.status(400).json({ success: false, msg: 'Please enter a valid 10-digit WhatsApp number.' });
+  }
+  if (!Number.isFinite(amount) || amount < 100) {
+    return res.status(400).json({ success: false, msg: 'Minimum payment amount is ₹100.' });
+  }
+  if (!utrRaw || utrRaw.length < 6 || utrRaw.length > 32) {
+    return res.status(400).json({ success: false, msg: 'Enter a valid UPI Transaction ID / 12-digit UTR number.' });
+  }
+
+  // Prevent duplicate UTR submission
+  for (const [existingId, existingOrder] of Object.entries(ordersStore)) {
+    if (existingOrder && existingOrder.utr && existingOrder.utr === utrRaw) {
+      return res.json({
+        success: true,
+        duplicate: true,
+        order_id: existingId,
+        utr: utrRaw,
+        amount: existingOrder.amount,
+        product: existingOrder.product,
+        status: existingOrder.status || 'pending_verification',
+        created: existingOrder.created,
+        download_token: existingOrder.download_token || null,
+      });
+    }
+  }
+
+  const orderId = 'upi_' + crypto.randomBytes(6).toString('hex');
+  const created = formatDateTime();
+
+  ordersStore[orderId] = {
+    product,
+    amount,
+    method: 'upi',
+    status: 'pending_verification',
+    utr: utrRaw,
+    customer: {
+      name,
+      phone,
+      email,
+      note,
+    },
+    created,
+  };
+  saveJsonStore('orders.json', ordersStore);
+
+  // Also record into leadsStore so admin lead manager reflects the payment inquiry
+  let newId = 1;
+  for (const l of leadsStore) {
+    if (typeof l.id === 'number' && l.id >= newId) newId = l.id + 1;
+  }
+  leadsStore.push({
+    id: newId,
+    name,
+    email,
+    ph: phone,
+    sv: `UPI Payment: ${product}`,
+    bg: String(amount),
+    st: 'warm',
+    dt: created,
+    mg: `UTR: ${utrRaw}${note ? ' · ' + note : ''}`,
+  });
+  saveJsonStore('leads.json', leadsStore);
+
+  return res.json({
+    success: true,
+    order_id: orderId,
+    utr: utrRaw,
+    amount,
+    product,
+    status: 'pending_verification',
+    created,
+  });
+});
+
+// GET /api/admin/orders (Admin authenticated)
+app.get('/api/admin/orders', requireAdminAuth, (req, res) => {
+  const list = Object.entries(ordersStore)
+    .map(([id, o]) => ({ id, ...(o || {}) }))
+    .sort((a, b) => String(b.created || '').localeCompare(String(a.created || '')));
+  return res.json({
+    success: true,
+    razorpayConfigured: Boolean(RAZORPAY_KEY_ID && RAZORPAY_KEY_SECRET),
+    upiId: MERCHANT_UPI_ID,
+    orders: list,
+  });
+});
+
+// POST /api/admin/orders (Admin authenticated)
+app.post('/api/admin/orders', requireAdminAuth, (req, res) => {
+  const data = req.body || {};
+  const action = String(data.action || '');
+  const orderId = String(data.id || '').trim();
+
+  if (!orderId || !ordersStore[orderId]) {
+    return res.status(404).json({ success: false, msg: 'Order not found' });
+  }
+
+  if (action === 'mark_paid') {
+    const order = ordersStore[orderId];
+    const updated = {
+      ...order,
+      status: 'paid',
+      verified_at: formatDateTime(),
+      verified_by: req.adminUser || 'admin',
+    };
+    if (String(order.product || '').toLowerCase().includes('surajrank') && !order.download_token) {
+      const token = crypto.randomBytes(24).toString('hex');
+      tokensStore[token] = {
+        order_id: orderId,
+        payment_id: order.payment_id || order.utr || orderId,
+        product: order.product,
+        created: formatDateTime(),
+        downloads: 0,
+      };
+      saveJsonStore('downloads-tokens.json', tokensStore);
+      updated.download_token = token;
+    }
+    ordersStore[orderId] = updated;
+    saveJsonStore('orders.json', ordersStore);
+    return res.json({ success: true, order: { id: orderId, ...updated } });
+  }
+
+  if (action === 'mark_failed') {
+    ordersStore[orderId] = {
+      ...ordersStore[orderId],
+      status: 'failed',
+      updated_at: formatDateTime(),
+    };
+    saveJsonStore('orders.json', ordersStore);
+    return res.json({ success: true });
+  }
+
+  if (action === 'delete') {
+    delete ordersStore[orderId];
+    saveJsonStore('orders.json', ordersStore);
+    return res.json({ success: true });
+  }
+
+  return res.status(400).json({ success: false, msg: 'Unknown action' });
 });
 
 // GET /assets/php/download-theme.php
@@ -725,10 +1020,20 @@ app.get('/assets/php/get-post.php', requireAdminAuth, (req, res) => {
   });
 });
 
-// ─── Protect sensitive files & internal setup docs ───────────────────────────
+// ─── Protect sensitive files, dotfiles & internal setup docs ─────────────────
 app.use((req, res, next) => {
   const reqPath = req.path.toLowerCase();
   if (
+    reqPath.startsWith('/data/') ||
+    reqPath === '/data' ||
+    reqPath.includes('/.env') ||
+    reqPath.includes('/.git') ||
+    reqPath === '/server.js' ||
+    reqPath === '/package.json' ||
+    reqPath === '/bun.lock' ||
+    reqPath.endsWith('.log') ||
+    reqPath.endsWith('.bak') ||
+    reqPath.endsWith('.sql') ||
     (reqPath.startsWith('/assets/downloads/') && reqPath.endsWith('.zip')) ||
     (reqPath.startsWith('/assets/php/') && (reqPath.endsWith('.json') || reqPath.endsWith('config.php'))) ||
     reqPath.endsWith('.htaccess') ||

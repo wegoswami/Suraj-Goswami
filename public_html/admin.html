@@ -308,7 +308,7 @@ textarea.form-control{resize:vertical;min-height:60px}
           </div>
           <div class="stat-box">
             <div class="stat-row"><div class="stat-icon" style="background:rgba(139,92,246,.12)">💰</div><span class="stat-trend t-up">Active</span></div>
-            <div class="stat-val">₹0</div><div class="stat-lbl">Revenue (Month)</div>
+            <div class="stat-val" id="dash-rev">₹0</div><div class="stat-lbl">Revenue (Verified)</div>
           </div>
           <div class="stat-box">
             <div class="stat-row"><div class="stat-icon" style="background:rgba(245,158,11,.12)">📝</div><span class="stat-trend t-up">+5</span></div>
@@ -564,12 +564,29 @@ textarea.form-control{resize:vertical;min-height:60px}
 
       <!-- ══ PAYMENTS ══ -->
       <div class="pg" id="pg-payments">
+        <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:16px">
+          <div class="stat-box"><div class="stat-val" id="ord-total">0</div><div class="stat-lbl">Total Orders</div></div>
+          <div class="stat-box"><div class="stat-val" id="ord-paid-rev" style="color:var(--green)">₹0</div><div class="stat-lbl">Verified Revenue</div></div>
+          <div class="stat-box"><div class="stat-val" id="ord-pending" style="color:var(--yellow)">0</div><div class="stat-lbl">Pending UPI / Orders</div></div>
+          <div class="stat-box"><div class="stat-val" id="ord-rzp-status" style="font-size:1rem">—</div><div class="stat-lbl">Razorpay Gateway</div></div>
+        </div>
+
+        <div class="panel" style="margin-bottom:16px">
+          <div class="panel-head">
+            <span class="panel-title">🧾 Recent Orders &amp; UPI Verifications</span>
+            <button class="t-btn t-btn-g" onclick="fetchAdminOrders()" style="font-size:.75rem">↻ Refresh</button>
+          </div>
+          <div class="panel-body np" style="overflow-x:auto" id="orders-container">
+            <div style="text-align:center;padding:24px;color:var(--muted)">Loading orders...</div>
+          </div>
+        </div>
+
         <div class="grid-2">
           <div class="panel">
             <div class="panel-head"><span class="panel-title">💳 Payment Portals</span></div>
             <div class="panel-body" style="display:flex;flex-direction:column;gap:8px">
               <a href="https://dashboard.razorpay.com" target="_blank" style="display:flex;align-items:center;gap:12px;padding:12px;background:var(--bg3);border-radius:8px;transition:background .2s" onmouseover="this.style.background='var(--card2)'" onmouseout="this.style.background='var(--bg3)'">
-                <span style="font-size:1.3rem">💳</span><div><div style="font-weight:600;font-size:.84rem">Razorpay Dashboard</div><div style="font-size:.72rem;color:var(--muted)">rzp_live_SPUchn0YsWIp1v</div></div><span style="margin-left:auto;color:var(--muted)">↗</span>
+                <span style="font-size:1.3rem">💳</span><div><div style="font-weight:600;font-size:.84rem">Razorpay Dashboard</div><div style="font-size:.72rem;color:var(--muted)" id="admin-rzp-sub">Server Env Controlled</div></div><span style="margin-left:auto;color:var(--muted)">↗</span>
               </a>
               <a href="https://adsense.google.com" target="_blank" style="display:flex;align-items:center;gap:12px;padding:12px;background:var(--bg3);border-radius:8px;transition:background .2s" onmouseover="this.style.background='var(--card2)'" onmouseout="this.style.background='var(--bg3)'">
                 <span style="font-size:1.3rem">💸</span><div><div style="font-weight:600;font-size:.84rem">Google AdSense</div><div style="font-size:.72rem;color:var(--muted)">ca-pub-7658190454263901</div></div><span style="margin-left:auto;color:var(--muted)">↗</span>
@@ -585,9 +602,9 @@ textarea.form-control{resize:vertical;min-height:60px}
           <div class="panel">
             <div class="panel-head"><span class="panel-title">📊 Earning Sources</span></div>
             <div class="panel-body" style="display:flex;flex-direction:column;gap:9px">
-              <div style="display:flex;justify-content:space-between;align-items:center;padding:9px 0;border-bottom:1px solid rgba(255,255,255,.04);font-size:.84rem"><span>Client Projects (Razorpay/UPI)</span><span class="badge b-green">Active ✅</span></div>
+              <div style="display:flex;justify-content:space-between;align-items:center;padding:9px 0;border-bottom:1px solid rgba(255,255,255,.04);font-size:.84rem"><span>Direct UPI QR &amp; UTR</span><span class="badge b-green">Active ✅</span></div>
+              <div style="display:flex;justify-content:space-between;align-items:center;padding:9px 0;border-bottom:1px solid rgba(255,255,255,.04);font-size:.84rem"><span>Razorpay Cards / NetBanking</span><span class="badge b-yellow" id="admin-rzp-badge">Checking...</span></div>
               <div style="display:flex;justify-content:space-between;align-items:center;padding:9px 0;border-bottom:1px solid rgba(255,255,255,.04);font-size:.84rem"><span>Google AdSense</span><span class="badge b-yellow">Pending Approval</span></div>
-              <div style="display:flex;justify-content:space-between;align-items:center;padding:9px 0;border-bottom:1px solid rgba(255,255,255,.04);font-size:.84rem"><span>Hostinger Affiliate (60%)</span><span class="badge b-blue">Set Up</span></div>
               <div style="display:flex;justify-content:space-between;align-items:center;padding:9px 0;border-bottom:1px solid rgba(255,255,255,.04);font-size:.84rem"><span>Client Referrals (10%)</span><span class="badge b-green">Active ✅</span></div>
               <div style="display:flex;justify-content:space-between;align-items:center;padding:9px 0;font-size:.84rem"><span>International (PayPal/Wise)</span><span class="badge b-cyan">Ready ✅</span></div>
             </div>
@@ -911,6 +928,7 @@ function bootApp() {
   renderPostsList();
   renderPagesTable();
   fetchLeads();
+  fetchAdminOrders();
   renderSEOTasks();
   renderKeywords();
   renderTodo();
@@ -1013,6 +1031,113 @@ function updateLeadBadge(){
   document.getElementById('lead-converted').textContent = leads.filter(function(l){ return l.st==='converted'; }).length;
 }
 
+// ─── ORDERS & PAYMENTS ──────────────────────────────────────
+var adminOrders = [];
+async function fetchAdminOrders() {
+  if (!ADMIN_SESSION_TOKEN) return;
+  try {
+    var res = await fetch('/api/admin/orders', {
+      headers: { 'Authorization': 'Bearer ' + ADMIN_SESSION_TOKEN }
+    });
+    var data = await res.json();
+    if (data && data.success) {
+      adminOrders = data.orders || [];
+      renderAdminOrders(Boolean(data.razorpayConfigured));
+    }
+  } catch(e) { console.error('Orders fetch error:', e); }
+}
+
+function renderAdminOrders(razorpayConfigured) {
+  var badge = document.getElementById('admin-rzp-badge');
+  var rzpStat = document.getElementById('ord-rzp-status');
+  var rzpSub = document.getElementById('admin-rzp-sub');
+  if (badge) {
+    badge.textContent = razorpayConfigured ? 'Active ✅' : 'Keys Missing';
+    badge.className = 'badge ' + (razorpayConfigured ? 'b-green' : 'b-yellow');
+  }
+  if (rzpStat) {
+    rzpStat.textContent = razorpayConfigured ? 'Active' : 'Needs Env Keys';
+    rzpStat.style.color = razorpayConfigured ? 'var(--green)' : 'var(--yellow)';
+  }
+  if (rzpSub) {
+    rzpSub.textContent = razorpayConfigured ? 'Configured via Env' : 'Set RAZORPAY_KEY_ID & SECRET';
+  }
+
+  var paidRev = adminOrders
+    .filter(function(o){ return o.status === 'paid'; })
+    .reduce(function(sum, o){ return sum + (Number(o.amount) || 0); }, 0);
+  var pendingCount = adminOrders
+    .filter(function(o){ return o.status === 'pending_verification' || o.status === 'created'; })
+    .length;
+
+  var totEl = document.getElementById('ord-total');
+  var revEl = document.getElementById('ord-paid-rev');
+  var dashRevEl = document.getElementById('dash-rev');
+  var penEl = document.getElementById('ord-pending');
+  if (totEl) totEl.textContent = adminOrders.length;
+  if (revEl) revEl.textContent = '₹' + paidRev.toLocaleString('en-IN');
+  if (dashRevEl) dashRevEl.textContent = '₹' + paidRev.toLocaleString('en-IN');
+  if (penEl) penEl.textContent = pendingCount;
+
+  var wrap = document.getElementById('orders-container');
+  if (!wrap) return;
+  if (!adminOrders.length) {
+    wrap.innerHTML = '<div style="text-align:center;padding:24px;color:var(--muted)">Abhi tak koi order record nahi hua hai.</div>';
+    return;
+  }
+
+  var SC = { paid: 'b-green', pending_verification: 'b-yellow', created: 'b-blue', failed: 'b-red' };
+  var rows = adminOrders.map(function(o) {
+    var st = o.status || 'created';
+    var ref = o.utr ? ('UTR: ' + o.utr) : (o.payment_id ? ('PayID: ' + o.payment_id) : o.id);
+    var cust = o.customer && (o.customer.name || o.customer.phone)
+      ? escHtml((o.customer.name || '') + (o.customer.phone ? ' (' + o.customer.phone + ')' : ''))
+      : '—';
+    var methodLabel = (o.method || (String(o.id).startsWith('upi_') ? 'upi' : 'razorpay')).toUpperCase();
+    var actions = '';
+    if (st !== 'paid') {
+      actions += '<button class="t-btn t-btn-p" style="padding:3px 8px;font-size:.7rem;margin-right:4px" onclick="updateOrderAction(\''+escHtml(o.id)+'\',\'mark_paid\')">✅ Mark Paid</button>';
+    }
+    if (o.download_token) {
+      actions += '<a href="assets/php/download-theme.php?token='+encodeURIComponent(o.download_token)+'" target="_blank" class="t-btn t-btn-g" style="padding:3px 8px;font-size:.7rem;margin-right:4px">⬇️ ZIP</a>';
+    }
+    actions += '<button class="t-btn t-btn-g" style="padding:3px 8px;font-size:.7rem;color:var(--red)" onclick="updateOrderAction(\''+escHtml(o.id)+'\',\'delete\')">🗑️</button>';
+    return '<tr>'+
+      '<td style="font-size:.76rem;color:var(--cyan)">'+escHtml(ref)+'</td>'+
+      '<td>'+escHtml(o.product || 'Payment')+'<div style="font-size:.7rem;color:var(--muted)">'+cust+'</div></td>'+
+      '<td style="font-weight:700;color:var(--green)">₹'+(Number(o.amount)||0).toLocaleString('en-IN')+'</td>'+
+      '<td><span class="badge b-purple">'+escHtml(methodLabel)+'</span></td>'+
+      '<td><span class="badge '+(SC[st]||'b-blue')+'">'+escHtml(st.replace(/_/g,' ').toUpperCase())+'</span></td>'+
+      '<td style="font-size:.72rem;color:var(--muted)">'+escHtml(o.created || '')+'</td>'+
+      '<td style="white-space:nowrap">'+actions+'</td>'+
+      '</tr>';
+  }).join('');
+
+  wrap.innerHTML = '<table class="data-table"><thead><tr><th>Reference / ID</th><th>Service &amp; Client</th><th>Amount</th><th>Method</th><th>Status</th><th>Date</th><th>Action</th></tr></thead><tbody>'+rows+'</tbody></table>';
+}
+
+async function updateOrderAction(id, action) {
+  if (action === 'delete' && !confirm('Delete this order record?')) return;
+  try {
+    var res = await fetch('/api/admin/orders', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer ' + (ADMIN_SESSION_TOKEN || '')
+      },
+      body: JSON.stringify({ id: id, action: action })
+    });
+    var data = await res.json();
+    if (data && data.success) {
+      await fetchAdminOrders();
+    } else {
+      alert(data && data.msg ? data.msg : 'Order update failed.');
+    }
+  } catch(e) {
+    alert('Server error: ' + e.message);
+  }
+}
+
 // ─── TODOS ──────────────────────────────────────────────────
 var todos = JSON.parse(localStorage.getItem('sgd_todos_4') || 'null') || [
   {id:1,t:'Upload new ZIP to Hostinger public_html',d:false,p:'high'},
@@ -1103,19 +1228,19 @@ function renderPostsList() {
   if(hEl) hEl.textContent = 'All Blog Posts (' + allPosts.length + ')';
 
   el.innerHTML = allPosts.map(function(p, i) {
-    var slug = p.f || '';
+    var slug = String(p.f || '').replace(/[^a-z0-9-]/gi, '');
     var editBtn = p.isNew
-      ? '<button onclick="editPost('+i+')" class="t-btn" style="padding:4px 9px;font-size:.7rem;background:rgba(79,142,247,.15);color:var(--blue)">✏️ Edit</button>'
+      ? '<button onclick="editPost('+Number(i)+')" class="t-btn" style="padding:4px 9px;font-size:.7rem;background:rgba(79,142,247,.15);color:var(--blue)">✏️ Edit</button>'
       : '<span style="font-size:.7rem;color:var(--muted);padding:4px 9px">—</span>';
     return '<div style="display:flex;align-items:center;gap:12px;padding:11px 16px;border-bottom:1px solid rgba(255,255,255,.04)">'+
-      '<div style="width:36px;height:36px;border-radius:8px;background:rgba(79,142,247,.1);display:flex;align-items:center;justify-content:center;font-size:1rem;flex-shrink:0">'+p.e+'</div>'+
+      '<div style="width:36px;height:36px;border-radius:8px;background:rgba(79,142,247,.1);display:flex;align-items:center;justify-content:center;font-size:1rem;flex-shrink:0">'+escHtml(p.e)+'</div>'+
       '<div style="flex:1;min-width:0">'+
-        '<div style="font-weight:600;font-size:.84rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+p.t+'</div>'+
-        '<div style="font-size:.72rem;color:var(--muted);margin-top:2px"><span class="badge b-purple" style="margin-right:4px">'+p.c+'</span>'+p.d+'</div>'+
+        '<div style="font-weight:600;font-size:.84rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+escHtml(p.t)+'</div>'+
+        '<div style="font-size:.72rem;color:var(--muted);margin-top:2px"><span class="badge b-purple" style="margin-right:4px">'+escHtml(p.c)+'</span>'+escHtml(p.d)+'</div>'+
       '</div>'+
       '<span class="badge '+(p.isNew?'b-green':'b-blue')+'">'+(p.isNew?'Published':'Live')+'</span>'+
       editBtn +
-      '<a href="https://surajgoswami.pro/blogs/'+slug+'.html" target="_blank" class="t-btn t-btn-g" style="padding:4px 9px;font-size:.7rem">View ↗</a>'+
+      '<a href="blogs/'+encodeURIComponent(slug)+'.html" target="_blank" class="t-btn t-btn-g" style="padding:4px 9px;font-size:.7rem">View ↗</a>'+
     '</div>';
   }).join('');
 }
@@ -1311,10 +1436,10 @@ function renderTodo(){
   el.innerHTML='<div style="display:flex;flex-direction:column;gap:5px">'+
     todos.map(function(t){
       return '<div class="todo-item">'+
-        '<div class="todo-check '+(t.d?'done':'')+'" onclick="toggleTodo('+t.id+')">'+(t.d?'✓':'')+'</div>'+
-        '<span class="todo-text '+(t.d?'done':'')+'">'+t.t+'</span>'+
+        '<div class="todo-check '+(t.d?'done':'')+'" onclick="toggleTodo('+Number(t.id)+')">'+(t.d?'✓':'')+'</div>'+
+        '<span class="todo-text '+(t.d?'done':'')+'">'+escHtml(t.t)+'</span>'+
         '<div class="todo-dot" style="background:'+(pc[t.p]||'var(--muted)')+'"></div>'+
-        '<button onclick="deleteTodo('+t.id+')" style="background:none;color:var(--dim);font-size:.82rem;cursor:pointer;border:none;padding:2px 5px;border-radius:4px" onmouseover="this.style.color=\'var(--red)\'" onmouseout="this.style.color=\'var(--dim)\'">✕</button>'+
+        '<button onclick="deleteTodo('+Number(t.id)+')" style="background:none;color:var(--dim);font-size:.82rem;cursor:pointer;border:none;padding:2px 5px;border-radius:4px" onmouseover="this.style.color=\'var(--red)\'" onmouseout="this.style.color=\'var(--dim)\'">✕</button>'+
         '</div>';
     }).join('')+'</div>'+
     '<div style="margin-top:8px;font-size:.73rem;color:var(--muted)">'+todos.filter(function(t){return t.d}).length+'/'+todos.length+' done</div>';
@@ -1601,9 +1726,13 @@ function openLinkPopover(){
   input.select();
 }
 
+function isSafeUrl(url){
+  return /^(https?:\/\/|mailto:|tel:|\/|#)/i.test(String(url || '').trim());
+}
+
 function applyLinkPopover(){
   var url=document.getElementById('link-url-input').value.trim();
-  if(!url || !linkSavedRange) return;
+  if(!url || !linkSavedRange || !isSafeUrl(url)) return;
   var sel=window.getSelection();
   sel.removeAllRanges(); sel.addRange(linkSavedRange);
   document.getElementById('post-body-visual').focus();
@@ -1637,12 +1766,13 @@ function hideLinkPopover(){
 }
 
 function eIns(tag){
+  var safeTag = /^(h2|h3|p|blockquote)$/i.test(String(tag)) ? String(tag).toLowerCase() : 'p';
   if(editorMode==='visual'){
     var vis=document.getElementById('post-body-visual');
     vis.focus();
     var sel=window.getSelection();
-    var txt=(sel && sel.toString())?sel.toString():'Content here';
-    document.execCommand('insertHTML',false,'<'+tag+'>'+txt+'</'+tag+'>');
+    var txt=escHtml((sel && sel.toString())?sel.toString():'Content here');
+    document.execCommand('insertHTML',false,'<'+safeTag+'>'+txt+'</'+safeTag+'>');
     mirrorToRaw();
     calcSEO();
     return;
@@ -1650,25 +1780,25 @@ function eIns(tag){
   var ta=document.getElementById('post-body');
   var s=ta.selectionStart, e=ta.selectionEnd;
   var sel=ta.value.substring(s,e)||'Content here';
-  var rep='<'+tag+'>'+sel+'</'+tag+'>';
+  var rep='<'+safeTag+'>'+sel+'</'+safeTag+'>';
   ta.value=ta.value.substring(0,s)+rep+ta.value.substring(e);
   calcSEO();
 }
 function eLink(){
   var url=prompt('URL (e.g. https://example.com):');
-  if(!url) return;
+  if(!url || !isSafeUrl(url)) return;
   if(editorMode==='visual'){
     var vis=document.getElementById('post-body-visual');
     vis.focus();
     var sel=window.getSelection();
-    var txt=(sel && sel.toString())?sel.toString():(prompt('Link text:')||url);
-    document.execCommand('insertHTML',false,'<a href="'+url+'">'+txt+'</a>');
+    var txt=escHtml((sel && sel.toString())?sel.toString():(prompt('Link text:')||url));
+    document.execCommand('insertHTML',false,'<a href="'+escHtml(url)+'">'+txt+'</a>');
     mirrorToRaw();
     calcSEO();
     return;
   }
   var txt=prompt('Link text:')||url;
-  var ta=document.getElementById('post-body'); var s=ta.selectionStart; ta.value=ta.value.substring(0,s)+'<a href="'+url+'">'+txt+'</a>'+ta.value.substring(ta.selectionEnd);
+  var ta=document.getElementById('post-body'); var s=ta.selectionStart; ta.value=ta.value.substring(0,s)+'<a href="'+escHtml(url)+'">'+escHtml(txt)+'</a>'+ta.value.substring(ta.selectionEnd);
   calcSEO();
 }
 function genOutline(){
@@ -1992,12 +2122,17 @@ async function doPublish() {
 }
 
 function buildPostHTML(title, slug, meta, cat, date, body) {
+  var safeTitle = escHtml(title);
+  var safeMeta = escHtml(meta);
+  var safeCat = escHtml(cat);
+  var safeDate = escHtml(date);
+  var safeSlug = encodeURIComponent(String(slug || '').replace(/[^a-z0-9-]/gi, ''));
   return '<!DOCTYPE html>\n<html lang="en">\n<head>\n'+
     '<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">\n'+
-    '<title>'+title+' | Suraj Goswami Digital</title>\n'+
-    '<meta name="description" content="'+meta+'">\n'+
+    '<title>'+safeTitle+' | Suraj Goswami Digital</title>\n'+
+    '<meta name="description" content="'+safeMeta+'">\n'+
     '<meta name="robots" content="index, follow">\n'+
-    '<link rel="canonical" href="https://surajgoswami.pro/blogs/'+slug+'.html">\n'+
+    '<link rel="canonical" href="https://surajgoswami.pro/blogs/'+safeSlug+'.html">\n'+
     '<link rel="icon" href="../assets/images/favicon.svg" type="image/svg+xml">\n'+
     '<link rel="stylesheet" href="../assets/css/main.css">\n'+
     '<script async src="https://www.googletagmanager.com/gtag/js?id=G-FQWF9GYPYE"><\/script>\n'+
@@ -2012,10 +2147,10 @@ function buildPostHTML(title, slug, meta, cat, date, body) {
     '</nav></header>\n'+
     '<div class="mobile-menu" id="mobile-menu"><a href="../index.html">Home</a><a href="../blog.html">Blog</a><a href="../contact.html">Contact</a></div>\n'+
     '<section class="section"><div class="container"><div class="blog-layout">\n<article>\n'+
-    '<div class="breadcrumb" style="justify-content:flex-start;margin-bottom:18px"><a href="../index.html">Home</a><span class="sep">></span><a href="../blog.html">Blog</a><span class="sep">></span><span class="current">'+cat+'</span></div>\n'+
-    '<div class="article-category">'+cat+'</div>\n'+
-    '<h1 class="article-title">'+title+'</h1>\n'+
-    '<div class="article-meta"><span>Suraj Goswami</span><span>'+date+'</span></div>\n'+
+    '<div class="breadcrumb" style="justify-content:flex-start;margin-bottom:18px"><a href="../index.html">Home</a><span class="sep">></span><a href="../blog.html">Blog</a><span class="sep">></span><span class="current">'+safeCat+'</span></div>\n'+
+    '<div class="article-category">'+safeCat+'</div>\n'+
+    '<h1 class="article-title">'+safeTitle+'</h1>\n'+
+    '<div class="article-meta"><span>Suraj Goswami</span><span>'+safeDate+'</span></div>\n'+
     '<div class="article-body">'+body+'</div>\n'+
     '<div class="author-box">\n'+
     '<div class="author-box-avatar" style="padding:0;overflow:hidden"><img src="../assets/images/suraj-goswami.webp" alt="Suraj Goswami" style="width:100%;height:100%;object-fit:cover;object-position:top center"></div>\n'+

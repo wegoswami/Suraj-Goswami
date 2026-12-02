@@ -332,11 +332,37 @@
   // ─── HELPERS ─────────────────────────────────────────────
   function addMsg(text, type = 'bot') {
     const msg = document.createElement('div');
-    msg.className = `chat-msg ${type}`;
-    msg.innerHTML = `
-      <div class="chat-bubble">${text}</div>
-      <div class="chat-time">${now()}</div>
-    `;
+    msg.className = `chat-msg ${type === 'user' ? 'user' : 'bot'}`;
+    const bubble = document.createElement('div');
+    bubble.className = 'chat-bubble';
+    if (type === 'user') {
+      bubble.textContent = String(text);
+    } else {
+      // Static predefined bot replies (only trusted internal href links allowed)
+      const str = String(text);
+      const linkMatch = str.match(/^(.*)<a\s+href="([^"]+)"(?:\s+style="([^"]*)")?[^>]*>([^<]+)<\/a>(.*)$/s);
+      if (linkMatch && /^(https:\/\/wa\.me\/|[a-z0-9-]+\.html)/i.test(linkMatch[2])) {
+        if (linkMatch[1]) bubble.appendChild(document.createTextNode(linkMatch[1]));
+        const a = document.createElement('a');
+        a.href = linkMatch[2];
+        if (linkMatch[3]) a.style.cssText = linkMatch[3];
+        if (linkMatch[2].startsWith('https://')) {
+          a.target = '_blank';
+          a.rel = 'noopener noreferrer';
+        }
+        a.textContent = linkMatch[4];
+        bubble.appendChild(a);
+        if (linkMatch[5]) bubble.appendChild(document.createTextNode(linkMatch[5]));
+      } else {
+        bubble.textContent = str;
+      }
+      bubble.style.whiteSpace = 'pre-line';
+    }
+    const timeEl = document.createElement('div');
+    timeEl.className = 'chat-time';
+    timeEl.textContent = now();
+    msg.appendChild(bubble);
+    msg.appendChild(timeEl);
     chatBody.appendChild(msg);
     chatBody.scrollTop = chatBody.scrollHeight;
     messageCount++;
@@ -346,7 +372,10 @@
     const t = document.createElement('div');
     t.className = 'chat-msg bot';
     t.id = 'typing-indicator';
-    t.innerHTML = `<div class="chat-typing"><span></span><span></span><span></span></div>`;
+    const wrap = document.createElement('div');
+    wrap.className = 'chat-typing';
+    for (let i = 0; i < 3; i++) wrap.appendChild(document.createElement('span'));
+    t.appendChild(wrap);
     chatBody.appendChild(t);
     chatBody.scrollTop = chatBody.scrollHeight;
   }
@@ -367,10 +396,7 @@
           // Add WhatsApp CTA after 3rd bot message
           if (messageCount >= 4 && messageCount % 4 === 0) {
             setTimeout(() => {
-              addMsg(`<a href="https://wa.me/${CHAT_CONFIG.whatsappNumber}?text=Hi%20Suraj!%20Website%20ke%20baare%20mein%20baat%20karni%20thi." 
-                style="display:inline-flex;align-items:center;gap:6px;background:linear-gradient(135deg,#25D366,#128C7E);
-                color:#fff;padding:8px 16px;border-radius:99px;font-size:0.78rem;font-weight:700;text-decoration:none;">
-                💬 WhatsApp pe baat karo</a>`, 'bot');
+              addMsg(`<a href="https://wa.me/${CHAT_CONFIG.whatsappNumber}?text=Hi%20Suraj!%20Website%20ke%20baare%20mein%20baat%20karni%20thi." style="display:inline-flex;align-items:center;gap:6px;background:linear-gradient(135deg,#25D366,#128C7E);color:#fff;padding:8px 16px;border-radius:99px;font-size:0.78rem;font-weight:700;text-decoration:none;">💬 WhatsApp pe baat karo</a>`, 'bot');
             }, 400);
           }
         }, (i + 1) * (CHAT_CONFIG.responseDelay + 300));

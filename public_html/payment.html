@@ -168,6 +168,50 @@
       border-radius: 99px;
       border: 1px solid rgba(16,185,129,0.2);
     }
+    .upi-qr-card {
+      background: #ffffff;
+      border-radius: 12px;
+      padding: 14px;
+      display: inline-flex;
+      flex-direction: column;
+      align-items: center;
+      margin: 10px auto 14px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
+    }
+    .upi-qr-card img {
+      width: 196px;
+      height: 196px;
+      display: block;
+    }
+    .upi-utr-box {
+      margin-top: 16px;
+      padding-top: 16px;
+      border-top: 1px solid var(--border);
+      text-align: left;
+    }
+    .receipt-card {
+      max-width: 520px;
+      margin: 0 auto 24px;
+      background: var(--bg-2);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px 22px;
+      text-align: left;
+    }
+    .receipt-row {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 8px 0;
+      border-bottom: 1px solid var(--border);
+      font-size: 0.88rem;
+    }
+    .receipt-row:last-child { border-bottom: none; }
+    .receipt-row span:first-child { color: var(--text-muted); }
+    .receipt-row strong { color: var(--text); text-align: right; word-break: break-all; }
+    @media (max-width: 860px) {
+      .payment-grid { grid-template-columns: 1fr; }
+    }
   </style>
 
   <link rel="icon" href="assets/images/favicon.svg" type="image/svg+xml">
@@ -201,7 +245,7 @@
 <section class="page-banner">
   <div class="container">
     <h1>Secure <span class="text-gradient">Payment</span></h1>
-    <p style="color:var(--text-muted);margin-top:10px;position:relative;">100% Secure · UPI · Cards · Net Banking · Wallets</p>
+    <p style="color:var(--text-muted);margin-top:10px;position:relative;">100% Secure · Direct UPI QR · Cards · Net Banking · Wallets</p>
     <div class="breadcrumb">
       <a href="index.html">Home</a><span class="sep">›</span><span class="current">Payment</span>
     </div>
@@ -211,15 +255,24 @@
 <section class="section">
   <div class="container">
 
-    <!-- Success Screen (hidden by default) -->
+    <!-- Success / Receipt Screen (hidden by default) -->
     <div class="success-screen" id="success-screen">
-      <div style="font-size:4rem;margin-bottom:16px;">✅</div>
-      <h2 style="font-family:var(--font-display);font-size:1.8rem;margin-bottom:12px;color:#10B981;">Payment Successful!</h2>
-      <p style="color:var(--text-muted);margin-bottom:8px;">Payment ID: <strong id="payment-id-display"></strong></p>
-      <p style="color:var(--text-muted);margin-bottom:28px;" id="success-note">Main aapko 2 ghante mein WhatsApp pe contact karunga! 🚀</p>
-      <a href="#" id="theme-download-btn" class="btn btn-primary btn-lg" style="display:none;margin-bottom:14px;" target="_blank">⬇️ Download SurajRank Pro (ZIP)</a>
-      <br>
-      <a href="https://wa.me/917289056643?text=Maine%20payment%20kar%20di%20hai!%20Payment%20ID%3A%20" id="wa-confirm" class="btn btn-wa btn-lg" target="_blank">💬 WhatsApp Pe Confirm Karo</a>
+      <div style="font-size:3.6rem;margin-bottom:12px;" id="success-icon">✅</div>
+      <h2 id="success-title" style="font-family:var(--font-display);font-size:1.8rem;margin-bottom:8px;color:#10B981;">Payment Confirmed!</h2>
+      <p style="color:var(--text-muted);margin-bottom:20px;" id="success-note">Main aapko 2 ghante mein WhatsApp pe contact karunga! 🚀</p>
+      <div class="receipt-card" id="receipt-card">
+        <div class="receipt-row"><span>Reference / Payment ID</span><strong id="payment-id-display">—</strong></div>
+        <div class="receipt-row"><span>Service / Plan</span><strong id="receipt-plan">—</strong></div>
+        <div class="receipt-row"><span>Amount</span><strong id="receipt-amount">—</strong></div>
+        <div class="receipt-row"><span>Method</span><strong id="receipt-method">—</strong></div>
+        <div class="receipt-row"><span>Status</span><strong id="receipt-status" style="color:#10B981;">Verified</strong></div>
+        <div class="receipt-row"><span>Date</span><strong id="receipt-date">—</strong></div>
+      </div>
+      <div style="display:flex;flex-wrap:wrap;gap:12px;justify-content:center;">
+        <a href="#" id="theme-download-btn" class="btn btn-primary btn-lg" style="display:none;" target="_blank">⬇️ Download SurajRank Pro (ZIP)</a>
+        <a href="https://wa.me/917289056643" id="wa-confirm" class="btn btn-wa btn-lg" target="_blank">💬 WhatsApp Pe Confirm Karo</a>
+        <button type="button" onclick="window.print()" class="btn btn-outline btn-lg">🖨️ Print Receipt</button>
+      </div>
     </div>
 
     <!-- Payment Form -->
@@ -339,8 +392,11 @@
             <input type="text" id="pay-note" class="form-control" placeholder="e.g. Hotel website advance payment">
           </div>
 
+          <!-- Inline Payment Status / Validation Alert -->
+          <div id="pay-status-msg" style="display:none;margin-top:16px;padding:13px 16px;border-radius:var(--radius-sm);font-size:0.86rem;line-height:1.55;"></div>
+
           <!-- Pay Button -->
-          <button class="pay-btn" id="pay-btn" onclick="initiatePayment()" style="margin-top:20px;">
+          <button class="pay-btn" id="pay-btn" onclick="initiatePayment()" style="margin-top:16px;">
             <span>🔒</span>
             <span id="pay-btn-text">Pay ₹4,999 Securely</span>
           </button>
@@ -413,19 +469,41 @@
           </div>
 
           <!-- UPI Direct Section -->
-          <div class="upi-section" style="margin-top:24px;">
-            <p style="font-size:0.8rem;color:var(--text-dim);text-transform:uppercase;letter-spacing:0.08em;font-weight:600;margin-bottom:8px;">OR Pay Directly via UPI</p>
-            <p style="font-size:0.875rem;color:var(--text-muted);margin-bottom:4px;">UPI ID pe directly payment karo:</p>
-            <div class="upi-id" onclick="copyUPI()" id="upi-id-display">
-              suraj1461997-3@okhdfcbank
+          <div class="upi-section" id="upi-section" style="margin-top:24px;">
+            <p style="font-size:0.8rem;color:var(--accent);text-transform:uppercase;letter-spacing:0.08em;font-weight:700;margin-bottom:6px;">⚡ Instant Direct UPI (Active 24/7)</p>
+            <p style="font-size:0.86rem;color:var(--text-muted);margin-bottom:8px;">Scan QR with GPay, PhonePe, Paytm or BHIM:</p>
+            <div class="upi-qr-card">
+              <img id="upi-qr-img" src="/api/upi-qr?amount=4999&amp;plan=Starter%20Website" alt="UPI Payment QR Code">
+              <span style="font-size:0.72rem;color:#334155;font-weight:700;margin-top:4px;" id="upi-qr-caption">Scan to Pay ₹4,999</span>
             </div>
-            <div class="copy-tip">👆 Click to copy UPI ID</div>
+            <div>
+              <div class="upi-id" onclick="copyUPI()" id="upi-id-display">
+                suraj1461997-3@okhdfcbank
+              </div>
+            </div>
+            <div class="copy-tip">👆 Click UPI ID to copy</div>
             <div id="copy-confirm">✅ UPI ID copied!</div>
-            <div style="margin-top:16px;padding-top:16px;border-top:1px solid var(--border);">
-              <p style="font-size:0.8rem;color:var(--text-muted);margin-bottom:10px;">Payment ke baad screenshot bhejo:</p>
-              <a href="https://wa.me/917289056643?text=Maine%20UPI%20se%20payment%20kar%20di!%20Screenshot%20attach%20kar%20raha%20hoon." class="btn btn-wa btn-sm" target="_blank" style="width:100%;justify-content:center;">
-                💬 WhatsApp pe Screenshot Bhejo
+            <div style="margin-top:14px;display:flex;flex-direction:column;gap:8px;">
+              <a id="upi-app-link" href="upi://pay?pa=suraj1461997-3@okhdfcbank&pn=Suraj%20Goswami%20Digital&am=4999&cu=INR" class="btn btn-primary btn-sm" style="width:100%;justify-content:center;">
+                📲 Open UPI App on Mobile (₹4,999)
               </a>
+            </div>
+
+            <!-- UTR Confirmation Form -->
+            <div class="upi-utr-box">
+              <label for="upi-utr" style="display:block;font-size:0.82rem;font-weight:600;margin-bottom:6px;color:var(--text);">
+                Paid via UPI? Enter 12-Digit UTR / Transaction ID:
+              </label>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                <input type="text" id="upi-utr" class="form-control" placeholder="e.g. 432198765432" style="flex:1;min-width:160px;">
+                <button type="button" id="upi-confirm-btn" onclick="submitUpiPayment()" class="btn btn-wa btn-sm" style="white-space:nowrap;">
+                  ✅ Confirm UPI Payment
+                </button>
+              </div>
+              <div id="upi-utr-msg" style="display:none;margin-top:8px;font-size:0.8rem;line-height:1.45;"></div>
+              <p style="font-size:0.75rem;color:var(--text-dim);margin-top:8px;">
+                Submitting UTR records your order immediately &amp; generates your payment receipt.
+              </p>
             </div>
           </div>
 
@@ -475,29 +553,71 @@
    PAYMENT PAGE LOGIC
    ============================================================ */
 
-// ─── CONFIG — SIRF YEH CHANGE KARO ────────────────────────
-const RAZORPAY_KEY = 'rzp_live_SPUchn0YsWIp1v'; // ✅ Live Key Active
+// ─── CONFIG (loaded dynamically from /api/payment-config) ──
+let razorpayKeyId = '';
+let razorpayConfigured = false;
 const YOUR_NAME    = 'Suraj Goswami Digital';
 const YOUR_EMAIL   = 'suraj@surajgoswami.pro';
 const YOUR_PHONE   = '917289056643';
-const YOUR_UPI     = 'suraj1461997-3@okhdfcbank'; // ✅ UPI Active
-// ──────────────────────────────────────────────────────────
+const YOUR_UPI     = 'suraj1461997-3@okhdfcbank';
 
 let currentAmount = 4999;
 let currentPlan   = 'Starter Website';
 
 const planIncludes = {
+  'Starter':                  'Free consultation · 5 pages · Mobile design · Basic SEO · 30-day support',
   'Starter Website':          'Free consultation · 5 pages · Mobile design · Basic SEO · 30-day support',
+  'Professional':             'Free consultation · WordPress CMS · 10 pages · Full SEO · Blog · 90-day support',
   'Professional Website':     'Free consultation · WordPress CMS · 10 pages · Full SEO · Blog · 90-day support',
+  'Business':                 'Unlimited pages · E-commerce · AI chatbot · 6-month support · Monthly SEO report',
   'Business Website':         'Unlimited pages · E-commerce · AI chatbot · 6-month support · Monthly SEO report',
   'SEO Starter (1 Month)':    '20 keywords · On-page SEO · Google Search Console · Monthly report',
   'SEO Growth (1 Month)':     '50 keywords · On-page · 4 blog articles · 10 backlinks · Bi-weekly report',
   'Ready-Made Website':       'Template purchase · Customisation · 24-hour delivery · Hosting setup',
+  'SurajRank Pro WordPress Theme': 'Instant verified ZIP download · Lifetime license updates',
   'Project Advance (50%)':    '50% advance payment · Work starts immediately · Balance on delivery',
   'Custom Amount':            'As discussed · Full project scope in agreement',
 };
 
+function showPayStatus(msg, isError) {
+  const el = document.getElementById('pay-status-msg');
+  if (!el) return;
+  el.textContent = msg;
+  el.style.display = 'block';
+  el.style.background = isError ? 'rgba(239,68,68,0.12)' : 'rgba(245,158,11,0.12)';
+  el.style.border = isError ? '1px solid rgba(239,68,68,0.35)' : '1px solid rgba(245,158,11,0.35)';
+  el.style.color = isError ? '#F87171' : '#FBBF24';
+}
+
+function clearPayStatus() {
+  const el = document.getElementById('pay-status-msg');
+  if (el) el.style.display = 'none';
+}
+
+function updateUpiDeepLink(amount, plan) {
+  const upiLink = document.getElementById('upi-app-link');
+  const qrImg = document.getElementById('upi-qr-img');
+  const qrCaption = document.getElementById('upi-qr-caption');
+  const safeAmt = amount > 0 ? amount : 0;
+  const tn = encodeURIComponent(plan || 'Service Payment');
+  if (upiLink) {
+    upiLink.href = `upi://pay?pa=${encodeURIComponent(YOUR_UPI)}&pn=${encodeURIComponent(YOUR_NAME)}&tn=${tn}${safeAmt ? '&am=' + safeAmt : ''}&cu=INR`;
+    upiLink.textContent = safeAmt
+      ? `📲 Open UPI App on Mobile (₹${safeAmt.toLocaleString('en-IN')})`
+      : '📲 Open UPI App on Mobile';
+  }
+  if (qrImg) {
+    qrImg.src = `/api/upi-qr?amount=${encodeURIComponent(safeAmt)}&plan=${tn}`;
+  }
+  if (qrCaption) {
+    qrCaption.textContent = safeAmt
+      ? `Scan to Pay ₹${safeAmt.toLocaleString('en-IN')}`
+      : 'Scan QR & Enter Amount in UPI App';
+  }
+}
+
 function selectPlan(el) {
+  clearPayStatus();
   document.querySelectorAll('.plan-select-card').forEach(c => c.classList.remove('selected'));
   el.classList.add('selected');
   const price = el.dataset.price;
@@ -506,19 +626,23 @@ function selectPlan(el) {
 
   if (price === 'custom' || price === 'advance') {
     customWrap.classList.add('show');
-    currentAmount = 0;
-    updateSummary(0, currentPlan);
-    document.getElementById('pay-btn-text').textContent = 'Enter amount above';
+    const existingCustom = parseInt(document.getElementById('custom-amount').value, 10) || 0;
+    currentAmount = existingCustom;
+    updateSummary(currentAmount, currentPlan);
+    document.getElementById('pay-btn-text').textContent = existingCustom > 0
+      ? 'Pay ₹' + existingCustom.toLocaleString('en-IN') + ' Securely'
+      : 'Enter amount above';
   } else {
     customWrap.classList.remove('show');
-    currentAmount = parseInt(price);
+    currentAmount = parseInt(price, 10);
     updateSummary(currentAmount, currentPlan);
     document.getElementById('pay-btn-text').textContent = 'Pay ₹' + currentAmount.toLocaleString('en-IN') + ' Securely';
   }
 }
 
 function updateCustomAmount() {
-  const val = parseInt(document.getElementById('custom-amount').value) || 0;
+  clearPayStatus();
+  const val = parseInt(document.getElementById('custom-amount').value, 10) || 0;
   currentAmount = val;
   updateSummary(val, currentPlan);
   document.getElementById('pay-btn-text').textContent = val > 0
@@ -530,48 +654,84 @@ function updateSummary(amount, plan) {
   document.getElementById('summary-plan').textContent = plan;
   document.getElementById('summary-amount').textContent = amount > 0 ? '₹' + amount.toLocaleString('en-IN') : '—';
   document.getElementById('summary-total').textContent = amount > 0 ? '₹' + amount.toLocaleString('en-IN') : '—';
-  document.getElementById('summary-includes').textContent = planIncludes[plan] || 'As discussed';
+  document.getElementById('summary-includes').textContent = planIncludes[plan] || ('Selected Scope: ' + plan);
+  updateUpiDeepLink(amount, plan);
+}
+
+async function loadPaymentGatewayConfig() {
+  try {
+    const res = await fetch('/api/payment-config');
+    const cfg = await res.json();
+    razorpayKeyId = cfg && cfg.keyId ? cfg.keyId : '';
+    razorpayConfigured = Boolean(cfg && cfg.configured && razorpayKeyId);
+    if (!razorpayConfigured) {
+      showPayStatus('Direct UPI QR & UTR confirmation (right panel) is active 24/7. Razorpay Card/NetBanking checkout activates automatically once RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET are set in server environment.', false);
+    }
+  } catch {
+    razorpayConfigured = false;
+  }
 }
 
 async function initiatePayment() {
+  clearPayStatus();
   const name  = document.getElementById('pay-name').value.trim();
   const phone = document.getElementById('pay-phone').value.trim();
   const email = document.getElementById('pay-email').value.trim() || YOUR_EMAIL;
   const note  = document.getElementById('pay-note').value.trim() || currentPlan;
 
-  if (!name) { alert('Apna naam enter karo!'); document.getElementById('pay-name').focus(); return; }
-  if (!phone || phone.length < 10) { alert('WhatsApp number sahi enter karo!'); document.getElementById('pay-phone').focus(); return; }
-  if (currentAmount < 100) { alert('Amount ₹100 se kam nahi ho sakta!'); return; }
+  if (!name) { showPayStatus('Please enter your full name.', true); document.getElementById('pay-name').focus(); return; }
+  if (!phone || phone.replace(/\D/g, '').length < 10) { showPayStatus('Please enter a valid 10-digit WhatsApp/mobile number.', true); document.getElementById('pay-phone').focus(); return; }
+  if (currentAmount < 100) { showPayStatus('Minimum payment amount is ₹100.', true); return; }
+
+  if (!razorpayConfigured) {
+    showPayStatus('Razorpay Card/NetBanking keys are not configured on the server yet. Please scan the Direct UPI QR code on the right and enter your 12-digit UTR to confirm immediately.', false);
+    const upiSec = document.getElementById('upi-section');
+    if (upiSec) upiSec.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    return;
+  }
 
   const btn = document.getElementById('pay-btn');
   btn.disabled = true;
   document.getElementById('pay-btn-text').textContent = 'Opening Payment...';
 
-  // ── Step 1: Create a Razorpay Order server-side FIRST ──────────────
-  // Server decides the final amount (e.g. SurajRank Pro is always locked
-  // to ₹1,999 no matter what the browser sends) so it can't be tampered.
+  // Step 1: Create Razorpay Order server-side
   let order;
   try {
     const orderRes = await fetch('assets/php/create-order.php', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ amount: currentAmount, product: currentPlan }),
+      body: JSON.stringify({
+        amount: currentAmount,
+        product: currentPlan,
+        name,
+        phone,
+        email,
+        note,
+      }),
     });
     order = await orderRes.json();
   } catch (e) {
     order = { success: false, msg: e.message };
   }
 
-  if (!order || !order.success) {
+  const activeKey = (order && order.key_id) || razorpayKeyId;
+  if (!order || !order.success || !activeKey) {
     btn.disabled = false;
     document.getElementById('pay-btn-text').textContent = 'Pay ₹' + currentAmount.toLocaleString('en-IN') + ' Securely';
-    alert('Payment shuru nahi ho paya: ' + (order && order.msg ? order.msg : 'Unknown error') + '\nWhatsApp par contact karo agar dobara ye issue aaye.');
+    showPayStatus((order && order.msg ? order.msg : 'Online gateway unavailable.') + ' Please use the Direct UPI QR on the right panel.', true);
+    return;
+  }
+
+  if (typeof window.Razorpay !== 'function') {
+    btn.disabled = false;
+    document.getElementById('pay-btn-text').textContent = 'Pay ₹' + currentAmount.toLocaleString('en-IN') + ' Securely';
+    showPayStatus('Razorpay checkout script failed to load. Please use Direct UPI QR (' + YOUR_UPI + ').', true);
     return;
   }
 
   const options = {
-    key: RAZORPAY_KEY,
-    order_id: order.order_id, // amount/currency automatically comes from this trusted order
+    key: activeKey,
+    order_id: order.order_id,
     name: YOUR_NAME,
     description: note,
     image: 'assets/images/suraj-goswami.webp',
@@ -593,7 +753,6 @@ async function initiatePayment() {
       }
     },
     handler: function(response) {
-      // ── Step 2: Verify the payment signature server-side BEFORE trusting it ──
       document.getElementById('pay-btn-text').textContent = 'Verifying Payment...';
       fetch('assets/php/verify-payment.php', {
         method: 'POST',
@@ -607,65 +766,172 @@ async function initiatePayment() {
       .then(r => r.json())
       .then(verify => {
         if (verify && verify.success) {
-          onPaymentSuccess(response, name, phone, note, verify.download_token || null);
+          onPaymentSuccess({
+            paymentId: response.razorpay_payment_id,
+            method: 'Razorpay Online',
+            statusText: 'Verified & Paid',
+            statusColor: '#10B981',
+            name, phone, note,
+            downloadToken: verify.download_token || null,
+          });
         } else {
-          alert('Payment hua lekin verify nahi ho paya. Chinta mat karo — WhatsApp par Payment ID bhejo, main turant check kar lunga: ' + response.razorpay_payment_id);
-          onPaymentSuccess(response, name, phone, note, null);
+          onPaymentSuccess({
+            paymentId: response.razorpay_payment_id,
+            method: 'Razorpay Online',
+            statusText: 'Verification Pending — Confirm on WhatsApp',
+            statusColor: '#F59E0B',
+            name, phone, note,
+            downloadToken: null,
+          });
         }
       })
       .catch(() => {
-        alert('Payment hua lekin verify request fail hui. WhatsApp par Payment ID bhejo: ' + response.razorpay_payment_id);
-        onPaymentSuccess(response, name, phone, note, null);
+        onPaymentSuccess({
+          paymentId: response.razorpay_payment_id,
+          method: 'Razorpay Online',
+          statusText: 'Verification Pending — Confirm on WhatsApp',
+          statusColor: '#F59E0B',
+          name, phone, note,
+          downloadToken: null,
+        });
       });
     },
   };
 
   try {
-    const rzp = new Razorpay(options);
+    const rzp = new window.Razorpay(options);
     rzp.on('payment.failed', function(response) {
       btn.disabled = false;
       document.getElementById('pay-btn-text').textContent = 'Try Again';
-      alert('Payment failed: ' + response.error.description + '\nPlease try again or use UPI directly.');
+      showPayStatus('Payment failed: ' + (response.error && response.error.description ? response.error.description : 'Transaction declined') + '. You can try again or use Direct UPI QR.', true);
     });
     rzp.open();
-  } catch(e) {
+  } catch (e) {
     btn.disabled = false;
     document.getElementById('pay-btn-text').textContent = 'Pay ₹' + currentAmount.toLocaleString('en-IN') + ' Securely';
-    alert('Error: ' + e.message);
+    showPayStatus('Checkout error: ' + e.message, true);
   }
 }
 
-function onPaymentSuccess(response, name, phone, note, downloadToken) {
-  const paymentId = response.razorpay_payment_id;
+async function submitUpiPayment() {
+  const utrMsg = document.getElementById('upi-utr-msg');
+  const setUtrMsg = (txt, isErr) => {
+    if (!utrMsg) return;
+    utrMsg.textContent = txt;
+    utrMsg.style.display = 'block';
+    utrMsg.style.color = isErr ? '#F87171' : '#10B981';
+  };
+  if (utrMsg) utrMsg.style.display = 'none';
 
-  // Show success screen
+  const name  = document.getElementById('pay-name').value.trim();
+  const phone = document.getElementById('pay-phone').value.trim();
+  const email = document.getElementById('pay-email').value.trim();
+  const note  = document.getElementById('pay-note').value.trim() || currentPlan;
+  const utr   = document.getElementById('upi-utr').value.trim();
+
+  if (!name) {
+    setUtrMsg('Please enter your Full Name on the left form first.', true);
+    document.getElementById('pay-name').focus();
+    return;
+  }
+  if (!phone || phone.replace(/\D/g, '').length < 10) {
+    setUtrMsg('Please enter your 10-digit WhatsApp number on the left form first.', true);
+    document.getElementById('pay-phone').focus();
+    return;
+  }
+  if (currentAmount < 100) {
+    setUtrMsg('Please select a plan or enter at least ₹100.', true);
+    return;
+  }
+  if (!utr || utr.replace(/[^a-zA-Z0-9-]/g, '').length < 6) {
+    setUtrMsg('Please enter your valid 12-digit UPI UTR / Reference number.', true);
+    document.getElementById('upi-utr').focus();
+    return;
+  }
+
+  const btn = document.getElementById('upi-confirm-btn');
+  btn.disabled = true;
+  btn.textContent = 'Recording...';
+
+  try {
+    const res = await fetch('/api/upi-submit', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name,
+        phone,
+        email,
+        note,
+        product: currentPlan,
+        amount: currentAmount,
+        utr,
+      }),
+    });
+    const data = await res.json();
+    btn.disabled = false;
+    btn.textContent = '✅ Confirm UPI Payment';
+
+    if (!res.ok || !data.success) {
+      setUtrMsg(data.msg || 'Could not record UPI payment.', true);
+      return;
+    }
+
+    onPaymentSuccess({
+      paymentId: `${data.utr} (${data.order_id})`,
+      method: 'Direct UPI (' + YOUR_UPI + ')',
+      statusText: data.status === 'paid' ? 'Verified & Paid' : 'Recorded — Pending Quick Verification',
+      statusColor: data.status === 'paid' ? '#10B981' : '#F59E0B',
+      name,
+      phone,
+      note,
+      downloadToken: data.download_token || null,
+      isUpi: true,
+    });
+  } catch (err) {
+    btn.disabled = false;
+    btn.textContent = '✅ Confirm UPI Payment';
+    setUtrMsg('Network error. Please confirm directly on WhatsApp.', true);
+  }
+}
+
+function onPaymentSuccess(info) {
+  const paymentId = info.paymentId;
   document.getElementById('payment-section').style.display = 'none';
   const successScreen = document.getElementById('success-screen');
   successScreen.classList.add('show');
-  document.getElementById('payment-id-display').textContent = paymentId;
 
-  // ── SurajRank Pro theme purchase — reveal instant, verified download button ──
+  document.getElementById('success-title').textContent = info.isUpi ? 'UPI Payment Recorded!' : 'Payment Successful!';
+  document.getElementById('payment-id-display').textContent = paymentId;
+  document.getElementById('receipt-plan').textContent = currentPlan;
+  document.getElementById('receipt-amount').textContent = '₹' + currentAmount.toLocaleString('en-IN');
+  document.getElementById('receipt-method').textContent = info.method || 'Online Payment';
+  const statusEl = document.getElementById('receipt-status');
+  statusEl.textContent = info.statusText || 'Confirmed';
+  statusEl.style.color = info.statusColor || '#10B981';
+  document.getElementById('receipt-date').textContent = new Date().toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' });
+
   const downloadBtn = document.getElementById('theme-download-btn');
-  const successNote  = document.getElementById('success-note');
-  if (downloadToken) {
-    downloadBtn.href = 'assets/php/download-theme.php?token=' + encodeURIComponent(downloadToken);
+  const successNote = document.getElementById('success-note');
+  if (info.downloadToken) {
+    downloadBtn.href = 'assets/php/download-theme.php?token=' + encodeURIComponent(info.downloadToken);
     downloadBtn.style.display = 'inline-flex';
     successNote.textContent = 'Neeche button se apni theme ki ZIP file abhi download karo. Koi dikkat ho to WhatsApp par batao.';
+  } else if (info.isUpi) {
+    downloadBtn.style.display = 'none';
+    successNote.textContent = 'Aapka UPI UTR record ho gaya hai! Confirmation ke liye neeche WhatsApp button dabao — 15 min mein project shuru hoga.';
   } else {
     downloadBtn.style.display = 'none';
+    successNote.textContent = 'Main aapko 2 ghante mein WhatsApp pe contact karunga! 🚀';
   }
 
-  // Update WhatsApp confirm link
   const waMsg = encodeURIComponent(
     'Hi Suraj! Maine payment kar di hai! ✅\n' +
-    'Payment ID: ' + paymentId + '\n' +
-    'Name: ' + name + '\n' +
-    'Service: ' + note + '\n' +
+    'Ref / Payment ID: ' + paymentId + '\n' +
+    'Name: ' + info.name + '\n' +
+    'Service: ' + (info.note || currentPlan) + '\n' +
     'Amount: ₹' + currentAmount.toLocaleString('en-IN')
   );
   document.getElementById('wa-confirm').href = 'https://wa.me/' + YOUR_PHONE + '?text=' + waMsg;
-
-  // Scroll to top
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
@@ -675,7 +941,6 @@ function copyUPI() {
     document.getElementById('copy-confirm').style.display = 'block';
     setTimeout(() => { document.getElementById('copy-confirm').style.display = 'none'; }, 3000);
   }).catch(() => {
-    // Fallback
     const el = document.createElement('textarea');
     el.value = upi;
     document.body.appendChild(el);
@@ -686,6 +951,45 @@ function copyUPI() {
     setTimeout(() => { document.getElementById('copy-confirm').style.display = 'none'; }, 3000);
   });
 }
+
+window.addEventListener('DOMContentLoaded', function() {
+  loadPaymentGatewayConfig();
+  const params  = new URLSearchParams(window.location.search);
+  const amount  = parseInt(params.get('amount') || '0', 10);
+  const product = (params.get('product') || params.get('plan') || '').trim();
+
+  if (product && amount <= 0) {
+    const matchCard = Array.from(document.querySelectorAll('.plan-select-card')).find(function(c) {
+      return (c.dataset.name || '').toLowerCase().includes(product.toLowerCase());
+    });
+    if (matchCard) {
+      selectPlan(matchCard);
+    } else {
+      updateUpiDeepLink(currentAmount, currentPlan);
+    }
+  } else if (amount > 0) {
+    currentAmount = amount;
+    currentPlan   = product || 'Custom Package';
+    const cards = Array.from(document.querySelectorAll('.plan-select-card'));
+    cards.forEach(function(c) { c.classList.remove('selected'); });
+    const exactCard = cards.find(function(c) {
+      return parseInt(c.dataset.price, 10) === amount && (!product || (c.dataset.name || '').toLowerCase().includes(product.toLowerCase()));
+    });
+    if (exactCard) {
+      exactCard.classList.add('selected');
+      currentPlan = exactCard.dataset.name;
+    }
+    document.getElementById('custom-amount-wrap').classList.remove('show');
+    updateSummary(currentAmount, currentPlan);
+    document.getElementById('pay-btn-text').textContent = 'Pay ₹' + amount.toLocaleString('en-IN') + ' Securely';
+    setTimeout(function() {
+      const f = document.getElementById('pay-name');
+      if (f) f.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }, 300);
+  } else {
+    updateUpiDeepLink(currentAmount, currentPlan);
+  }
+});
 </script>
 <script src="assets/js/chat.js"></script>
 <!--Start of Tawk.to Script-->
@@ -699,36 +1003,6 @@ s1.charset='UTF-8';
 s1.setAttribute('crossorigin','*');
 s0.parentNode.insertBefore(s1,s0);
 })();
-
-// === BUY NOW AUTO-FILL (URL params se) ===
-window.addEventListener('DOMContentLoaded', function() {
-  var params  = new URLSearchParams(window.location.search);
-  var amount  = parseInt(params.get('amount') || '0');
-  var product = decodeURIComponent(params.get('product') || '');
-  if (amount < 1) return;
-
-  currentAmount = amount;
-  currentPlan   = product || 'Ready-Made Website';
-
-  // Deselect all plan cards
-  document.querySelectorAll('.plan-select-card').forEach(function(c) {
-    c.classList.remove('selected');
-  });
-  document.getElementById('custom-amount-wrap').classList.remove('show');
-
-  // Update summary + pay button
-  document.getElementById('summary-plan').textContent   = currentPlan;
-  document.getElementById('summary-amount').textContent = '₹' + amount.toLocaleString('en-IN');
-  document.getElementById('summary-total').textContent  = '₹' + amount.toLocaleString('en-IN');
-  document.getElementById('summary-includes').textContent = 'Ready-Made Website: ' + product;
-  document.getElementById('pay-btn-text').textContent   = 'Pay ₹' + amount.toLocaleString('en-IN') + ' Securely';
-
-  // Scroll to form
-  setTimeout(function() {
-    var f = document.getElementById('pay-name');
-    if (f) f.scrollIntoView({ behavior: 'smooth', block: 'center' });
-  }, 300);
-});
 </script>
 <!--End of Tawk.to Script-->
 </body>
