@@ -86,6 +86,30 @@
       background: linear-gradient(135deg, rgba(255,255,255,0.1), transparent);
       pointer-events: none;
     }
+    .pay-btn-upi {
+      background: linear-gradient(135deg, #059669, #10B981, #0EA5E9);
+      box-shadow: 0 8px 28px rgba(16,185,129,0.34);
+    }
+    .pay-btn-upi:hover { box-shadow: 0 12px 36px rgba(16,185,129,0.48); }
+    .auto-fetch-banner {
+      display: none;
+      margin-top: 14px;
+      padding: 13px 16px;
+      border-radius: var(--radius-sm);
+      background: rgba(14,165,233,0.1);
+      border: 1px solid rgba(14,165,233,0.35);
+      font-size: 0.85rem;
+      line-height: 1.5;
+      color: var(--text);
+    }
+    .auto-fetch-banner.show { display: block; }
+    .auto-fetch-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
     .custom-amount-wrap { display: none; }
     .custom-amount-wrap.show { display: block; }
     .payment-methods {
@@ -503,12 +527,24 @@
           <!-- Inline Payment Status / Validation Alert -->
           <div id="pay-status-msg" style="display:none;margin-top:16px;padding:13px 16px;border-radius:var(--radius-sm);font-size:0.86rem;line-height:1.55;"></div>
 
-          <!-- Pay Button -->
-          <button class="pay-btn" id="pay-btn" onclick="initiatePayment()" style="margin-top:16px;">
-            <span>🔒</span>
-            <span id="pay-btn-text">Pay ₹7,999 Securely</span>
+          <!-- Auto-Fetch Live Payment Listener Banner -->
+          <div id="auto-fetch-banner" class="auto-fetch-banner" role="status">
+            <div class="auto-fetch-row">
+              <span id="auto-fetch-text">🔄 Payment status auto-check active — jaise hi UPI / Razorpay payment done hoga, receipt khud fetch ho jayegi.</span>
+              <button type="button" class="btn btn-sm btn-outline" onclick="checkOrderStatusNow(true)" style="padding:6px 12px;font-size:0.78rem;">🔄 Check Now</button>
+            </div>
+          </div>
+
+          <!-- Pay Buttons (Auto-Verified UPI + All Razorpay Methods) -->
+          <button class="pay-btn pay-btn-upi" id="pay-upi-btn" onclick="initiatePayment('upi')" style="margin-top:16px;">
+            <span>⚡</span>
+            <span id="pay-upi-btn-text">Pay ₹7,999 via UPI (GPay / PhonePe — Auto-Verify)</span>
           </button>
-          <a href="#upi-section" class="upi-jump-link">⚡ Or Pay Directly via UPI (GPay, PhonePe &amp; Paytm) ↓</a>
+          <button class="pay-btn" id="pay-btn" onclick="initiatePayment('all')" style="margin-top:10px;">
+            <span>🔒</span>
+            <span id="pay-btn-text">Pay ₹7,999 via Card / NetBanking / Wallets</span>
+          </button>
+          <a href="#upi-section" class="upi-jump-link">📲 Or Pay Manually via UPI ID (suraj1461997-3@okhdfcbank) ↓</a>
 
           <!-- Payment Methods -->
           <div style="margin-top:14px;">
@@ -589,7 +625,7 @@
             <div class="copy-tip">👆 Tap UPI ID to copy</div>
             <div id="copy-confirm">✅ UPI ID copied!</div>
             <div style="margin-top:14px;display:flex;flex-direction:column;gap:8px;">
-              <a id="upi-app-link" href="upi://pay?pa=suraj1461997-3@okhdfcbank&pn=Suraj%20Goswami%20Digital&am=7999&cu=INR" class="btn btn-primary btn-sm" style="width:100%;justify-content:center;padding:12px 16px;">
+              <a id="upi-app-link" href="upi://pay?pa=suraj1461997-3@okhdfcbank&pn=Suraj%20Goswami%20Digital&am=7999&cu=INR" onclick="trackDirectUpiClick()" class="btn btn-primary btn-sm" style="width:100%;justify-content:center;padding:12px 16px;">
                 📲 Open UPI App on Mobile (₹7,999)
               </a>
             </div>
@@ -746,11 +782,19 @@ function applyPaymentModeUI() {
     : basePlanName;
 
   updateSummary(currentAmount, currentPlan);
+  updatePayButtonLabels(currentAmount);
+}
+
+function updatePayButtonLabels(amount) {
   const payBtnText = document.getElementById('pay-btn-text');
-  if (payBtnText) {
-    payBtnText.textContent = currentAmount > 0
-      ? 'Pay ₹' + currentAmount.toLocaleString('en-IN') + ' Securely'
-      : 'Enter amount above';
+  const payUpiBtnText = document.getElementById('pay-upi-btn-text');
+  if (amount > 0) {
+    const amtStr = '₹' + amount.toLocaleString('en-IN');
+    if (payUpiBtnText) payUpiBtnText.textContent = `Pay ${amtStr} via UPI (GPay / PhonePe — Auto-Verify)`;
+    if (payBtnText) payBtnText.textContent = `Pay ${amtStr} via Card / NetBanking / Wallets`;
+  } else {
+    if (payUpiBtnText) payUpiBtnText.textContent = 'Enter amount above';
+    if (payBtnText) payBtnText.textContent = 'Enter amount above';
   }
 }
 
@@ -777,9 +821,7 @@ function selectPlan(el) {
     fullPlanAmount = existingCustom;
     currentAmount = existingCustom;
     updateSummary(currentAmount, currentPlan);
-    document.getElementById('pay-btn-text').textContent = existingCustom > 0
-      ? 'Pay ₹' + existingCustom.toLocaleString('en-IN') + ' Securely'
-      : 'Enter amount above';
+    updatePayButtonLabels(existingCustom);
   } else {
     customWrap.classList.remove('show');
     fullPlanAmount = parseInt(price, 10);
@@ -793,9 +835,7 @@ function updateCustomAmount() {
   fullPlanAmount = val;
   currentAmount = val;
   updateSummary(val, currentPlan);
-  document.getElementById('pay-btn-text').textContent = val > 0
-    ? 'Pay ₹' + val.toLocaleString('en-IN') + ' Securely'
-    : 'Enter amount above';
+  updatePayButtonLabels(val);
 }
 
 function updateSummary(amount, plan) {
@@ -902,21 +942,169 @@ function scrollToDirectUpi() {
   }
 }
 
-async function initiatePayment() {
+const PENDING_ORDER_STORAGE_KEY = 'sgd_pending_order_v1';
+let activePollOrderId = '';
+let activePollTimer = null;
+let activePollMeta = null;
+let paymentCompleted = false;
+
+function savePendingOrderMeta(meta) {
+  activePollMeta = meta;
+  try {
+    sessionStorage.setItem(PENDING_ORDER_STORAGE_KEY, JSON.stringify({ ...meta, ts: Date.now() }));
+  } catch {}
+}
+
+function clearPendingOrderMeta() {
+  activePollOrderId = '';
+  activePollMeta = null;
+  if (activePollTimer) {
+    clearInterval(activePollTimer);
+    activePollTimer = null;
+  }
+  const banner = document.getElementById('auto-fetch-banner');
+  if (banner) banner.classList.remove('show');
+  try { sessionStorage.removeItem(PENDING_ORDER_STORAGE_KEY); } catch {}
+}
+
+async function fetchOrderStatusWithFallback(orderId) {
+  const q = encodeURIComponent(orderId) + '&t=' + Date.now();
+  const urls = ['api/order-status?order_id=' + q, 'assets/php/order-status.php?order_id=' + q];
+  for (const url of urls) {
+    try {
+      const res = await fetch(url, { cache: 'no-store' });
+      if (!res.ok) continue;
+      const raw = await res.text();
+      if (!raw || !raw.trim().startsWith('{')) continue;
+      return JSON.parse(raw);
+    } catch {
+      // try next
+    }
+  }
+  return null;
+}
+
+async function checkOrderStatusNow(manualTrigger) {
+  if (!activePollOrderId || paymentCompleted) return false;
+  const banner = document.getElementById('auto-fetch-banner');
+  const bannerText = document.getElementById('auto-fetch-text');
+  if (manualTrigger && bannerText) {
+    bannerText.textContent = '⏳ Checking live payment status...';
+  }
+  const statusData = await fetchOrderStatusWithFallback(activePollOrderId);
+  if (statusData && statusData.success && statusData.status === 'paid') {
+    const cust = statusData.customer || {};
+    const meta = activePollMeta || {};
+    if (Number(statusData.amount) > 0) currentAmount = Number(statusData.amount);
+    if (statusData.product) currentPlan = statusData.product;
+    const payMethod = statusData.payment_method === 'upi'
+      ? ('UPI Auto-Verified' + (statusData.vpa ? ' (' + statusData.vpa + ')' : ''))
+      : ('Razorpay Online (' + (statusData.payment_method || 'verified') + ')');
+    onPaymentSuccess({
+      paymentId: statusData.payment_id || statusData.utr || activePollOrderId,
+      orderId: activePollOrderId,
+      method: payMethod,
+      statusText: statusData.auto_fetched ? 'Payment Auto-Fetched & Verified ✅' : 'Verified & Paid ✅',
+      statusColor: '#10B981',
+      name: cust.name || meta.name || document.getElementById('pay-name')?.value.trim() || 'Client',
+      phone: cust.phone || meta.phone || document.getElementById('pay-phone')?.value.trim() || '',
+      email: cust.email || meta.email || '',
+      note: cust.note || meta.note || '',
+      downloadToken: statusData.download_token || null,
+      whatsappUrl: statusData.whatsapp_url || '',
+      whatsappText: statusData.whatsapp_text || '',
+    });
+    return true;
+  }
+  if (manualTrigger && bannerText && banner && banner.classList.contains('show')) {
+    bannerText.textContent = '🔄 Payment abhi confirm nahi hua hai — complete hone par ye khud fetch ho jayega (ya UTR neeche enter karein).';
+  }
+  return false;
+}
+
+function startOrderAutoFetch(orderId, meta) {
+  if (!orderId || paymentCompleted) return;
+  activePollOrderId = orderId;
+  savePendingOrderMeta({ orderId, ...(meta || {}) });
+
+  const banner = document.getElementById('auto-fetch-banner');
+  const bannerText = document.getElementById('auto-fetch-text');
+  if (banner) banner.classList.add('show');
+  if (bannerText) {
+    bannerText.textContent = '🔄 Payment listener active (' + orderId + ') — UPI / Razorpay complete hote hi receipt automatically fetch hogi.';
+  }
+
+  if (activePollTimer) clearInterval(activePollTimer);
+  let attempts = 0;
+  activePollTimer = setInterval(async () => {
+    attempts += 1;
+    if (paymentCompleted || attempts > 240) {
+      clearInterval(activePollTimer);
+      activePollTimer = null;
+      return;
+    }
+    await checkOrderStatusNow(false);
+  }, 2500);
+}
+
+window.addEventListener('focus', () => { if (activePollOrderId && !paymentCompleted) checkOrderStatusNow(false); });
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && activePollOrderId && !paymentCompleted) {
+    checkOrderStatusNow(false);
+  }
+});
+
+function trackDirectUpiClick() {
+  const name = document.getElementById('pay-name')?.value.trim() || 'Direct UPI Client';
+  const phone = document.getElementById('pay-phone')?.value.trim() || '';
+  const email = document.getElementById('pay-email')?.value.trim() || '';
+  const note = document.getElementById('pay-note')?.value.trim() || currentPlan;
+  if (currentAmount < 100) return;
+
+  const existingId = (activePollOrderId && activePollOrderId.startsWith('upi_')) ? activePollOrderId : '';
+  postJsonWithFallback('api/upi-intent', 'assets/php/upi-intent.php', {
+    order_id: existingId,
+    name,
+    phone,
+    email,
+    note,
+    product: currentPlan,
+    amount: currentAmount,
+  }).then((res) => {
+    if (res && res.success && res.order_id) {
+      startOrderAutoFetch(res.order_id, { name, phone, email, note, plan: currentPlan, amount: currentAmount });
+    }
+  }).catch(() => {});
+}
+
+async function initiatePayment(preferredChannel) {
   clearPayStatus();
   const name     = document.getElementById('pay-name').value.trim();
   const phone    = document.getElementById('pay-phone').value.trim();
   const rawEmail = document.getElementById('pay-email').value.trim();
   const email    = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawEmail) ? rawEmail : YOUR_EMAIL;
   const note     = document.getElementById('pay-note').value.trim() || currentPlan;
+  const isUpiFirst = preferredChannel === 'upi';
 
   if (!name) { showPayStatus('Please enter your full name.', true); document.getElementById('pay-name').focus(); return; }
   if (!phone || phone.replace(/\D/g, '').length < 10) { showPayStatus('Please enter a valid 10-digit WhatsApp/mobile number.', true); document.getElementById('pay-phone').focus(); return; }
   if (currentAmount < 100) { showPayStatus('Minimum payment amount is ₹100.', true); return; }
 
   const btn = document.getElementById('pay-btn');
-  btn.disabled = true;
-  document.getElementById('pay-btn-text').textContent = 'Opening Payment...';
+  const upiBtn = document.getElementById('pay-upi-btn');
+  if (btn) btn.disabled = true;
+  if (upiBtn) upiBtn.disabled = true;
+  if (isUpiFirst && document.getElementById('pay-upi-btn-text')) {
+    document.getElementById('pay-upi-btn-text').textContent = 'Opening UPI Checkout...';
+  } else if (document.getElementById('pay-btn-text')) {
+    document.getElementById('pay-btn-text').textContent = 'Opening Payment...';
+  }
+
+  const restoreButtons = () => {
+    if (btn) btn.disabled = false;
+    if (upiBtn) upiBtn.disabled = false;
+    updatePayButtonLabels(currentAmount);
+  };
 
   // Step 1: Create Razorpay Order via /api/create-order (with PHP fallback)
   const order = await postJsonWithFallback('api/create-order', 'assets/php/create-order.php', {
@@ -930,11 +1118,10 @@ async function initiatePayment() {
 
   const activeKey = (order && order.key_id) || razorpayKeyId;
   if (!order || !order.success || !activeKey) {
-    btn.disabled = false;
-    document.getElementById('pay-btn-text').textContent = 'Pay ₹' + currentAmount.toLocaleString('en-IN') + ' Securely';
+    restoreButtons();
     const isMissingGateway = order && (order.unavailable || String(order.msg || '').toLowerCase().includes('not configured') || String(order.msg || '').toLowerCase().includes('unavailable'));
     const friendlyMsg = isMissingGateway
-      ? 'Card/NetBanking gateway requires live Razorpay server keys on this host. Pay instantly via Direct UPI below (tap "Open UPI App" or copy ' + YOUR_UPI + ') and submit your 12-digit UTR!'
+      ? 'Live Razorpay server keys are not configured on this host yet. Pay instantly via Direct UPI below (tap "Open UPI App" or copy ' + YOUR_UPI + ') and submit your 12-digit UTR!'
       : ((order && order.msg ? order.msg : 'Online gateway unavailable.') + ' Please use Direct UPI below to pay & confirm immediately.');
     showPayStatus(friendlyMsg, false);
     scrollToDirectUpi();
@@ -944,10 +1131,12 @@ async function initiatePayment() {
   razorpayKeyId = activeKey;
   razorpayConfigured = true;
 
+  // Start automatic server-side status polling immediately so even if UPI app switches tabs, payment auto-fetches!
+  startOrderAutoFetch(order.order_id, { name, phone, email, note, plan: currentPlan, amount: currentAmount });
+
   const sdkReady = await ensureRazorpaySdk();
   if (!sdkReady) {
-    btn.disabled = false;
-    document.getElementById('pay-btn-text').textContent = 'Pay ₹' + currentAmount.toLocaleString('en-IN') + ' Securely';
+    restoreButtons();
     showPayStatus('Razorpay checkout script could not load (adblocker/network). Use Direct UPI (' + YOUR_UPI + ') below instead.', true);
     scrollToDirectUpi();
     return;
@@ -972,12 +1161,14 @@ async function initiatePayment() {
     theme: { color: '#2563EB' },
     modal: {
       ondismiss: function() {
-        btn.disabled = false;
-        document.getElementById('pay-btn-text').textContent = 'Pay ₹' + currentAmount.toLocaleString('en-IN') + ' Securely';
+        restoreButtons();
+        // Immediately verify once in case UPI finished right as modal closed
+        checkOrderStatusNow(false);
       }
     },
     handler: async function(response) {
-      document.getElementById('pay-btn-text').textContent = 'Verifying Payment...';
+      if (document.getElementById('pay-btn-text')) document.getElementById('pay-btn-text').textContent = 'Verifying Payment...';
+      if (document.getElementById('pay-upi-btn-text')) document.getElementById('pay-upi-btn-text').textContent = 'Verifying Payment...';
       try {
         const verify = await postJsonWithFallback('api/verify-payment', 'assets/php/verify-payment.php', {
           razorpay_order_id:   response.razorpay_order_id,
@@ -988,8 +1179,8 @@ async function initiatePayment() {
           onPaymentSuccess({
             paymentId: response.razorpay_payment_id,
             orderId: verify.order_id || response.razorpay_order_id,
-            method: 'Razorpay Online',
-            statusText: 'Verified & Paid',
+            method: isUpiFirst ? 'Razorpay UPI (Verified)' : 'Razorpay Online',
+            statusText: 'Verified & Paid ✅',
             statusColor: '#10B981',
             name, phone, email, note,
             downloadToken: verify.download_token || null,
@@ -997,6 +1188,22 @@ async function initiatePayment() {
             whatsappText: verify.whatsapp_text || '',
           });
         } else {
+          const fetched = await checkOrderStatusNow(false);
+          if (!fetched) {
+            onPaymentSuccess({
+              paymentId: response.razorpay_payment_id,
+              orderId: response.razorpay_order_id,
+              method: 'Razorpay Online',
+              statusText: 'Verification Pending — Confirm on WhatsApp',
+              statusColor: '#F59E0B',
+              name, phone, email, note,
+              downloadToken: null,
+            });
+          }
+        }
+      } catch {
+        const fetched = await checkOrderStatusNow(false);
+        if (!fetched) {
           onPaymentSuccess({
             paymentId: response.razorpay_payment_id,
             orderId: response.razorpay_order_id,
@@ -1007,31 +1214,34 @@ async function initiatePayment() {
             downloadToken: null,
           });
         }
-      } catch {
-        onPaymentSuccess({
-          paymentId: response.razorpay_payment_id,
-          orderId: response.razorpay_order_id,
-          method: 'Razorpay Online',
-          statusText: 'Verification Pending — Confirm on WhatsApp',
-          statusColor: '#F59E0B',
-          name, phone, email, note,
-          downloadToken: null,
-        });
       }
     },
   };
 
+  if (isUpiFirst) {
+    options.config = {
+      display: {
+        blocks: {
+          upi: {
+            name: 'Pay via UPI (GPay, PhonePe, Paytm, BHIM)',
+            instruments: [{ method: 'upi' }],
+          },
+        },
+        sequence: ['block.upi'],
+        preferences: { show_default_blocks: true },
+      },
+    };
+  }
+
   try {
     const rzp = new window.Razorpay(options);
     rzp.on('payment.failed', function(response) {
-      btn.disabled = false;
-      document.getElementById('pay-btn-text').textContent = 'Try Again';
+      restoreButtons();
       showPayStatus('Payment failed: ' + (response.error && response.error.description ? response.error.description : 'Transaction declined') + '. You can try again or pay via Direct UPI below.', true);
     });
     rzp.open();
   } catch (e) {
-    btn.disabled = false;
-    document.getElementById('pay-btn-text').textContent = 'Pay ₹' + currentAmount.toLocaleString('en-IN') + ' Securely';
+    restoreButtons();
     showPayStatus('Checkout error: ' + e.message, true);
   }
 }
@@ -1159,6 +1369,9 @@ function copyLastOrderSummary() {
 }
 
 function onPaymentSuccess(info) {
+  if (paymentCompleted) return;
+  paymentCompleted = true;
+  clearPendingOrderMeta();
   const paymentId = info.paymentId;
   document.getElementById('payment-section').style.display = 'none';
   const successScreen = document.getElementById('success-screen');
@@ -1299,6 +1512,24 @@ window.addEventListener('DOMContentLoaded', function() {
     }, 300);
   } else {
     applyPaymentModeUI();
+  }
+
+  // Resume live auto-fetch if user returned from UPI app or passed ?order_id=...
+  const urlOrderId = (params.get('order_id') || '').trim();
+  if (urlOrderId) {
+    startOrderAutoFetch(urlOrderId, { name: qName, phone: qPhone, email: qEmail, note: qNote });
+    checkOrderStatusNow(false);
+  } else {
+    try {
+      const saved = JSON.parse(sessionStorage.getItem(PENDING_ORDER_STORAGE_KEY) || 'null');
+      if (saved && saved.orderId && (Date.now() - (saved.ts || 0)) < 30 * 60 * 1000) {
+        if (saved.name && !document.getElementById('pay-name').value) document.getElementById('pay-name').value = saved.name;
+        if (saved.phone && !document.getElementById('pay-phone').value) document.getElementById('pay-phone').value = saved.phone;
+        if (saved.email && !document.getElementById('pay-email').value) document.getElementById('pay-email').value = saved.email;
+        startOrderAutoFetch(saved.orderId, saved);
+        checkOrderStatusNow(false);
+      }
+    } catch {}
   }
 });
 </script>

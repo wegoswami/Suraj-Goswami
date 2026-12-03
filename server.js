@@ -103,7 +103,7 @@ const publicWriteRateLimit = createRateLimiter(
 );
 
 app.use(['/api/admin/login', '/api/admin/claim'], authRateLimit);
-app.use(['/api/contact', '/assets/php/contact.php', '/api/save-lead', '/assets/php/save-lead.php', '/api/create-order', '/assets/php/create-order.php', '/api/upi-submit'], publicWriteRateLimit);
+app.use(['/api/contact', '/assets/php/contact.php', '/api/save-lead', '/assets/php/save-lead.php', '/api/create-order', '/assets/php/create-order.php', '/api/upi-submit', '/api/upi-intent', '/assets/php/upi-intent.php'], publicWriteRateLimit);
 
 // ─── Data Persistence Helpers (in-memory + server-side JSON store) ───────────
 function ensureDataDir() {
@@ -732,6 +732,109 @@ app.post(['/api/create-order', '/assets/php/create-order.php'], async (req, res)
   }
 });
 
+function finalizePaidOrder(orderId, paymentId, extraMeta = {}) {
+  const existingOrder = ordersStore[orderId] || null;
+  const nowStr = formatDateTime();
+  const base = existingOrder || {
+    product: extraMeta.product || 'Razorpay Payment',
+    amount: extraMeta.amount || 0,
+    method: extraMeta.method || 'razorpay',
+    created: nowStr,
+  };
+
+  const resolvedPayId = paymentId || base.payment_id || base.utr || orderId;
+  const savedOrder = {
+    ...base,
+    amount: (Number(base.amount) > 0 ? Number(base.amount) : Number(extraMeta.amount || 0)) || 0,
+    status: 'paid',
+    payment_id: resolvedPayId,
+    payment_method: extraMeta.payment_method || base.payment_method || base.method || 'razorpay',
+    vpa: extraMeta.vpa || base.vpa || '',
+    utr: extraMeta.utr || base.utr || '',
+    verified_at: base.verified_at || nowStr,
+    ...(extraMeta.verified_by ? { verified_by: extraMeta.verified_by } : {}),
+  };
+
+  if (String(savedOrder.product || '').toLowerCase().includes('surajrank')) {
+    if (savedOrder.download_token && tokensStore[savedOrder.download_token]) {
+      // keep existing valid token
+    } else {
+      const token = crypto.randomBytes(24).toString('hex');
+      tokensStore[token] = {
+        order_id: orderId,
+        payment_id: resolvedPayId,
+        product: savedOrder.product,
+        created: nowStr,
+        downloads: 0,
+      };
+      saveJsonStore('downloads-tokens.json', tokensStore);
+      savedOrder.download_token = token;
+    }
+  }
+
+  const alreadyInLeads = leadsStore.some((l) =>
+    String(l.mg || '').includes(orderId) || (resolvedPayId && String(l.mg || '').includes(resolvedPayId))
+  );
+  if (!alreadyInLeads) {
+    let newLeadId = 1;
+    for (const l of leadsStore) {
+      if (typeof l.id === 'number' && l.id >= newLeadId) newLeadId = l.id + 1;
+    }
+    const cust = savedOrder.customer || {};
+    const vpaPart = savedOrder.vpa ? ` · VPA: ${savedOrder.vpa}` : '';
+    const utrPart = savedOrder.utr ? ` · UTR: ${savedOrder.utr}` : '';
+    leadsStore.push({
+      id: newLeadId,
+      name: cust.name || 'Paid Client',
+      email: cust.email || '',
+      ph: cust.phone || '',
+      sv: `Paid Order: ${savedOrder.product || 'Website / Service'}`,
+      bg: String(savedOrder.amount || 0),
+      st: 'converted',
+      dt: savedOrder.verified_at || nowStr,
+      mg: `PayID: ${resolvedPayId} · Order: ${orderId}${vpaPart}${utrPart}${cust.note ? ' · ' + cust.note : ''}`,
+    });
+    saveJsonStore('leads.json', leadsStore);
+  }
+
+  const shouldNotify = !savedOrder.owner_notified;
+  savedOrder.owner_notified = true;
+  ordersStore[orderId] = savedOrder;
+  saveJsonStore('orders.json', ordersStore);
+
+  if (shouldNotify) {
+    notifyOwnerWhatsApp(orderId, savedOrder);
+  }
+  return savedOrder;
+}
+
+async function fetchRazorpayOrderPayment(orderId) {
+  if (!RAZORPAY_KEY_ID || !RAZORPAY_KEY_SECRET || !orderId.startsWith('order_')) {
+    return null;
+  }
+  const authHeader = 'Basic ' + Buffer.from(`${RAZORPAY_KEY_ID}:${RAZORPAY_KEY_SECRET}`).toString('base64');
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 8000);
+  try {
+    const resp = await fetch(`https://api.razorpay.com/v1/orders/${encodeURIComponent(orderId)}/payments`, {
+      method: 'GET',
+      headers: { Authorization: authHeader },
+      signal: controller.signal,
+    });
+    if (!resp.ok) return null;
+    const data = await resp.json();
+    const items = Array.isArray(data?.items) ? data.items : [];
+    const paidItem =
+      items.find((p) => p && p.status === 'captured') ||
+      items.find((p) => p && p.status === 'authorized');
+    return paidItem || null;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 // POST /api/verify-payment (and legacy /assets/php/verify-payment.php)
 app.post(['/api/verify-payment', '/assets/php/verify-payment.php'], (req, res) => {
   if (!RAZORPAY_KEY_SECRET) {
@@ -761,81 +864,167 @@ app.post(['/api/verify-payment', '/assets/php/verify-payment.php'], (req, res) =
     });
   }
 
-  const existingOrder = ordersStore[orderId] || null;
-  let savedOrder;
-  if (existingOrder) {
-    savedOrder = {
-      ...existingOrder,
-      status: 'paid',
-      payment_id: paymentId,
-      verified_at: existingOrder.verified_at || formatDateTime(),
-    };
-  } else {
-    savedOrder = {
-      product: 'Razorpay Payment',
-      amount: 0,
-      method: 'razorpay',
-      status: 'paid',
-      payment_id: paymentId,
-      created: formatDateTime(),
-      verified_at: formatDateTime(),
-    };
-  }
-  ordersStore[orderId] = savedOrder;
+  const savedOrder = finalizePaidOrder(orderId, paymentId, {});
 
-  // Record confirmed Razorpay order into leadsStore once
-  const alreadyInLeads = leadsStore.some((l) => String(l.mg || '').includes(paymentId));
-  if (!alreadyInLeads) {
-    let newLeadId = 1;
-    for (const l of leadsStore) {
-      if (typeof l.id === 'number' && l.id >= newLeadId) newLeadId = l.id + 1;
-    }
-    const cust = savedOrder.customer || {};
-    leadsStore.push({
-      id: newLeadId,
-      name: cust.name || 'Paid Client',
-      email: cust.email || '',
-      ph: cust.phone || '',
-      sv: `Paid Order: ${savedOrder.product || 'Website / Service'}`,
-      bg: String(savedOrder.amount || 0),
-      st: 'converted',
-      dt: savedOrder.verified_at || formatDateTime(),
-      mg: `PayID: ${paymentId} · Order: ${orderId}${cust.note ? ' · ' + cust.note : ''}`,
-    });
-    saveJsonStore('leads.json', leadsStore);
-  }
-
-  const result = {
+  return res.json({
     success: true,
     msg: 'Payment verified',
     order_id: orderId,
+    payment_id: savedOrder.payment_id,
     amount: savedOrder.amount || 0,
     product: savedOrder.product || 'Razorpay Payment',
+    download_token: savedOrder.download_token || null,
     whatsapp_url: buildOrderWhatsAppUrl(orderId, savedOrder),
     whatsapp_text: buildOrderWhatsAppText(orderId, savedOrder),
-  };
+  });
+});
 
-  if (existingOrder && String(existingOrder.product || '').toLowerCase().includes('surajrank')) {
-    if (existingOrder.download_token && tokensStore[existingOrder.download_token]) {
-      result.download_token = existingOrder.download_token;
-    } else {
-      const token = crypto.randomBytes(24).toString('hex');
-      tokensStore[token] = {
-        order_id: orderId,
-        payment_id: paymentId,
-        product: existingOrder.product,
-        created: formatDateTime(),
-        downloads: 0,
-      };
-      saveJsonStore('downloads-tokens.json', tokensStore);
-      ordersStore[orderId].download_token = token;
-      result.download_token = token;
+// GET /api/order-status (Auto-Fetch Live Razorpay & UPI Payment Status)
+app.get(['/api/order-status', '/assets/php/order-status.php'], async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+  const orderId = String(req.query?.order_id || '').trim();
+  if (!/^[a-zA-Z0-9_-]{6,64}$/.test(orderId)) {
+    return res.status(400).json({ success: false, msg: 'Invalid order_id' });
+  }
+
+  let order = ordersStore[orderId] || null;
+  let autoFetched = false;
+
+  if (orderId.startsWith('order_') && (!order || order.status !== 'paid')) {
+    const paidItem = await fetchRazorpayOrderPayment(orderId);
+    if (paidItem && paidItem.id) {
+      const acq = paidItem.acquirer_data || {};
+      const utr = String(acq.rrn || acq.upi_transaction_id || '').trim();
+      const vpa = String(paidItem.vpa || paidItem.upi?.vpa || '').trim();
+      const amtInr = paidItem.amount ? Math.round(Number(paidItem.amount) / 100) : 0;
+      order = finalizePaidOrder(orderId, paidItem.id, {
+        payment_method: paidItem.method || 'razorpay',
+        vpa,
+        utr,
+        amount: amtInr,
+      });
+      autoFetched = true;
     }
   }
 
+  if (!order) {
+    return res.json({ success: false, order_id: orderId, status: 'not_found' });
+  }
+
+  return res.json({
+    success: true,
+    order_id: orderId,
+    status: order.status || 'created',
+    auto_fetched: autoFetched,
+    payment_id: order.payment_id || '',
+    payment_method: order.payment_method || order.method || 'razorpay',
+    vpa: order.vpa || '',
+    utr: order.utr || '',
+    amount: order.amount || 0,
+    product: order.product || 'Website / Service',
+    method: order.method || 'razorpay',
+    customer: order.customer || {},
+    download_token: order.download_token || null,
+    whatsapp_url: buildOrderWhatsAppUrl(orderId, order),
+    whatsapp_text: buildOrderWhatsAppText(orderId, order),
+    verified_at: order.verified_at || '',
+  });
+});
+
+// POST /api/upi-intent (Registers UPI deep-link initiation so auto-fetch polling can track it)
+app.post(['/api/upi-intent', '/assets/php/upi-intent.php'], (req, res) => {
+  const data = req.body || {};
+  const name = sanitizeInput(data.name || '') || 'Direct UPI Client';
+  const phone = sanitizeInput(data.phone || '');
+  const email = sanitizeInput(data.email || '');
+  const note = sanitizeInput(data.note || '');
+  const product = sanitizeInput(data.product || 'Service Payment') || 'Service Payment';
+  let amount = parseFloat(data.amount || 0);
+
+  if (product.toLowerCase().includes('surajrank pro')) {
+    amount = 1999;
+  }
+  if (!Number.isFinite(amount) || amount < 100) {
+    return res.status(400).json({ success: false, msg: 'Invalid amount' });
+  }
+
+  const requestedId = String(data.order_id || '').trim();
+  let orderId = '';
+  if (/^upi_[a-zA-Z0-9_-]{6,48}$/.test(requestedId) && ordersStore[requestedId] && ordersStore[requestedId].status !== 'paid') {
+    orderId = requestedId;
+  } else {
+    orderId = 'upi_' + crypto.randomBytes(6).toString('hex');
+  }
+
+  const created = ordersStore[orderId]?.created || formatDateTime();
+  ordersStore[orderId] = {
+    ...(ordersStore[orderId] || {}),
+    product,
+    amount,
+    method: 'upi',
+    status: ordersStore[orderId]?.status || 'awaiting_payment',
+    customer: { name, phone, email, note },
+    created,
+  };
   saveJsonStore('orders.json', ordersStore);
-  notifyOwnerWhatsApp(orderId, ordersStore[orderId]);
-  return res.json(result);
+
+  return res.json({
+    success: true,
+    order_id: orderId,
+    status: ordersStore[orderId].status,
+    amount,
+    product,
+  });
+});
+
+// POST /api/razorpay-webhook (Server-to-server Razorpay callback for instant payment auto-confirmation)
+app.post('/api/razorpay-webhook', async (req, res) => {
+  const webhookSecret = process.env.RAZORPAY_WEBHOOK_SECRET || '';
+  const event = req.body || {};
+  const payEntity = event?.payload?.payment?.entity || null;
+  const ordEntity = event?.payload?.order?.entity || null;
+  const orderId = String(payEntity?.order_id || ordEntity?.id || '').trim();
+  const paymentId = String(payEntity?.id || '').trim();
+
+  if (!/^[a-zA-Z0-9_]{6,64}$/.test(orderId)) {
+    return res.status(400).json({ success: false });
+  }
+
+  if (webhookSecret) {
+    const sigHeader = String(req.headers['x-razorpay-signature'] || '').trim();
+    const expected = crypto
+      .createHmac('sha256', webhookSecret)
+      .update(JSON.stringify(event))
+      .digest('hex');
+    if (!sigHeader || !timingSafeCompareStr(expected, sigHeader)) {
+      return res.status(403).json({ success: false });
+    }
+  } else {
+    // Without webhook secret, always verify live against Razorpay API before trusting status
+    const livePayment = await fetchRazorpayOrderPayment(orderId);
+    if (!livePayment || !livePayment.id) {
+      return res.json({ received: true, verified: false });
+    }
+    const acq = livePayment.acquirer_data || {};
+    finalizePaidOrder(orderId, livePayment.id, {
+      payment_method: livePayment.method || 'razorpay',
+      vpa: livePayment.vpa || livePayment.upi?.vpa || '',
+      utr: acq.rrn || acq.upi_transaction_id || '',
+      amount: livePayment.amount ? Math.round(Number(livePayment.amount) / 100) : 0,
+    });
+    return res.json({ received: true, verified: true });
+  }
+
+  if (payEntity && (payEntity.status === 'captured' || payEntity.status === 'authorized')) {
+    const acq = payEntity.acquirer_data || {};
+    finalizePaidOrder(orderId, paymentId, {
+      payment_method: payEntity.method || 'razorpay',
+      vpa: payEntity.vpa || payEntity.upi?.vpa || '',
+      utr: acq.rrn || acq.upi_transaction_id || '',
+      amount: payEntity.amount ? Math.round(Number(payEntity.amount) / 100) : 0,
+    });
+  }
+  return res.json({ received: true });
 });
 
 // POST /api/upi-submit (Direct UPI UTR Submission & Recording)
@@ -965,27 +1154,9 @@ app.post('/api/admin/orders', requireAdminAuth, (req, res) => {
   }
 
   if (action === 'mark_paid') {
-    const order = ordersStore[orderId];
-    const updated = {
-      ...order,
-      status: 'paid',
-      verified_at: formatDateTime(),
+    const updated = finalizePaidOrder(orderId, ordersStore[orderId]?.payment_id || ordersStore[orderId]?.utr || orderId, {
       verified_by: req.adminUser || 'admin',
-    };
-    if (String(order.product || '').toLowerCase().includes('surajrank') && !order.download_token) {
-      const token = crypto.randomBytes(24).toString('hex');
-      tokensStore[token] = {
-        order_id: orderId,
-        payment_id: order.payment_id || order.utr || orderId,
-        product: order.product,
-        created: formatDateTime(),
-        downloads: 0,
-      };
-      saveJsonStore('downloads-tokens.json', tokensStore);
-      updated.download_token = token;
-    }
-    ordersStore[orderId] = updated;
-    saveJsonStore('orders.json', ordersStore);
+    });
     return res.json({ success: true, order: { id: orderId, ...updated } });
   }
 
