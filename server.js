@@ -46,7 +46,7 @@ app.use(express.json({ limit: '5mb' }));
 app.use(express.urlencoded({ extended: true, limit: '5mb' }));
 
 // CORS only for public contact/lead submission endpoints (never wildcard on authenticated routes)
-app.use(['/assets/php/contact.php', '/assets/php/save-lead.php'], (req, res, next) => {
+app.use(['/api/contact', '/assets/php/contact.php', '/api/save-lead', '/assets/php/save-lead.php'], (req, res, next) => {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
@@ -103,7 +103,7 @@ const publicWriteRateLimit = createRateLimiter(
 );
 
 app.use(['/api/admin/login', '/api/admin/claim'], authRateLimit);
-app.use(['/assets/php/contact.php', '/assets/php/save-lead.php', '/assets/php/create-order.php', '/api/upi-submit'], publicWriteRateLimit);
+app.use(['/api/contact', '/assets/php/contact.php', '/api/save-lead', '/assets/php/save-lead.php', '/api/create-order', '/assets/php/create-order.php', '/api/upi-submit'], publicWriteRateLimit);
 
 // ─── Data Persistence Helpers (in-memory + server-side JSON store) ───────────
 function ensureDataDir() {
@@ -385,7 +385,7 @@ app.get('/api/payment-config', async (req, res) => {
   res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
   let defaultQrDataUrl = '';
   try {
-    defaultQrDataUrl = await QRCode.toDataURL(buildUpiUri(4999, 'Starter Website'), {
+    defaultQrDataUrl = await QRCode.toDataURL(buildUpiUri(7999, 'Starter Website'), {
       width: 240,
       margin: 2,
       errorCorrectionLevel: 'M',
@@ -524,8 +524,8 @@ async function notifyOwnerWhatsApp(orderId, order) {
 
 // ─── Migrated PHP Endpoints ──────────────────────────────────────────────────
 
-// POST /assets/php/contact.php
-app.post('/assets/php/contact.php', upload.none(), (req, res) => {
+// POST /api/contact (and legacy /assets/php/contact.php)
+app.post(['/api/contact', '/assets/php/contact.php'], upload.none(), (req, res) => {
   const name = sanitizeInput(req.body?.name);
   const email = sanitizeInput(req.body?.email);
   const phone = sanitizeInput(req.body?.phone);
@@ -564,8 +564,8 @@ app.post('/assets/php/contact.php', upload.none(), (req, res) => {
   return res.json({ success: true, message: 'Message sent successfully!' });
 });
 
-// POST /assets/php/save-lead.php
-app.post('/assets/php/save-lead.php', upload.none(), (req, res) => {
+// POST /api/save-lead (and legacy /assets/php/save-lead.php)
+app.post(['/api/save-lead', '/assets/php/save-lead.php'], upload.none(), (req, res) => {
   const name = sanitizeInput(req.body?.name);
   const email = sanitizeInput(req.body?.email);
   const phone = sanitizeInput(req.body?.phone);
@@ -600,14 +600,14 @@ app.post('/assets/php/save-lead.php', upload.none(), (req, res) => {
   return res.json({ success: true, message: 'Lead saved' });
 });
 
-// GET /assets/php/leads.php (Admin authenticated)
-app.get('/assets/php/leads.php', requireAdminAuth, (req, res) => {
+// GET /api/leads (and legacy /assets/php/leads.php, Admin authenticated)
+app.get(['/api/leads', '/assets/php/leads.php'], requireAdminAuth, (req, res) => {
   const sorted = [...leadsStore].sort((a, b) => (b.id || 0) - (a.id || 0));
   return res.json({ success: true, leads: sorted });
 });
 
-// POST /assets/php/leads.php (Admin authenticated)
-app.post('/assets/php/leads.php', requireAdminAuth, (req, res) => {
+// POST /api/leads (and legacy /assets/php/leads.php, Admin authenticated)
+app.post(['/api/leads', '/assets/php/leads.php'], requireAdminAuth, (req, res) => {
   const data = req.body || {};
   const action = String(data.action || '');
 
@@ -651,8 +651,8 @@ app.post('/assets/php/leads.php', requireAdminAuth, (req, res) => {
   return res.json({ success: false, message: 'Unknown action' });
 });
 
-// POST /assets/php/create-order.php
-app.post('/assets/php/create-order.php', async (req, res) => {
+// POST /api/create-order (and legacy /assets/php/create-order.php)
+app.post(['/api/create-order', '/assets/php/create-order.php'], async (req, res) => {
   if (!RAZORPAY_KEY_ID || !RAZORPAY_KEY_SECRET) {
     return res.json({
       success: false,
@@ -699,9 +699,23 @@ app.post('/assets/php/create-order.php', async (req, res) => {
       }),
     });
 
-    const order = await response.json();
-    if (!order || !order.id) {
-      return res.json({ success: false, msg: 'Razorpay order creation failed' });
+    const rawText = await response.text();
+    let order = null;
+    try {
+      order = rawText ? JSON.parse(rawText) : null;
+    } catch {
+      order = null;
+    }
+
+    if (!response.ok || !order || !order.id) {
+      const errDesc =
+        order?.error?.description ||
+        order?.error?.reason ||
+        `Razorpay order creation failed (HTTP ${response.status})`;
+      return res.status(response.status >= 400 ? response.status : 400).json({
+        success: false,
+        msg: errDesc,
+      });
     }
 
     ordersStore[order.id] = {
@@ -726,12 +740,12 @@ app.post('/assets/php/create-order.php', async (req, res) => {
       key_id: RAZORPAY_KEY_ID,
     });
   } catch (err) {
-    return res.json({ success: false, msg: 'Razorpay order create failed' });
+    return res.status(502).json({ success: false, msg: 'Razorpay order create failed: ' + (err?.message || 'network error') });
   }
 });
 
-// POST /assets/php/verify-payment.php
-app.post('/assets/php/verify-payment.php', (req, res) => {
+// POST /api/verify-payment (and legacy /assets/php/verify-payment.php)
+app.post(['/api/verify-payment', '/assets/php/verify-payment.php'], (req, res) => {
   if (!RAZORPAY_KEY_SECRET) {
     return res.status(500).json({ success: false, msg: 'Server not configured: RAZORPAY_KEY_SECRET missing' });
   }
@@ -1006,8 +1020,8 @@ app.post('/api/admin/orders', requireAdminAuth, (req, res) => {
   return res.status(400).json({ success: false, msg: 'Unknown action' });
 });
 
-// GET /assets/php/download-theme.php
-app.get('/assets/php/download-theme.php', (req, res) => {
+// GET /api/download-theme (and legacy /assets/php/download-theme.php)
+app.get(['/api/download-theme', '/assets/php/download-theme.php'], (req, res) => {
   const token = String(req.query?.token || '').trim();
 
   if (!token || !/^[a-f0-9]{48}$/.test(token)) {
@@ -1051,8 +1065,8 @@ app.get('/assets/php/download-theme.php', (req, res) => {
   return res.sendFile(DOWNLOAD_ZIP_PATH);
 });
 
-// POST /assets/php/publish.php (Admin authenticated)
-app.post('/assets/php/publish.php', requireAdminAuth, (req, res) => {
+// POST /api/publish-post (and legacy /assets/php/publish.php, Admin authenticated)
+app.post(['/api/publish-post', '/assets/php/publish.php'], requireAdminAuth, (req, res) => {
   const data = req.body || {};
   const html = String(data.html || '');
   const title = String(data.title || '');
@@ -1150,8 +1164,8 @@ app.post('/assets/php/publish.php', requireAdminAuth, (req, res) => {
   });
 });
 
-// GET /assets/php/get-post.php (Admin authenticated)
-app.get('/assets/php/get-post.php', requireAdminAuth, (req, res) => {
+// GET /api/get-post (and legacy /assets/php/get-post.php, Admin authenticated)
+app.get(['/api/get-post', '/assets/php/get-post.php'], requireAdminAuth, (req, res) => {
   const slug = String(req.query?.slug || '').toLowerCase().replace(/[^a-z0-9-]/g, '');
   const blogsDir = path.join(PUBLIC_DIR, 'blogs');
   const filepath = slug ? resolveInsideDir(blogsDir, `${slug}.html`) : null;

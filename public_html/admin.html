@@ -1013,7 +1013,7 @@ var leads = [];
 async function fetchLeads(){
   if (!ADMIN_SESSION_TOKEN) return;
   try {
-    var res = await fetch('assets/php/leads.php', {
+    var res = await fetch('api/leads', {
       headers: { 'Authorization': 'Bearer ' + ADMIN_SESSION_TOKEN }
     });
     var data = await res.json();
@@ -1099,7 +1099,7 @@ function renderAdminOrders(razorpayConfigured) {
       actions += '<button class="t-btn t-btn-p" style="padding:3px 8px;font-size:.7rem;margin-right:4px" onclick="updateOrderAction(\''+escHtml(o.id)+'\',\'mark_paid\')">✅ Mark Paid</button>';
     }
     if (o.download_token) {
-      actions += '<a href="assets/php/download-theme.php?token='+encodeURIComponent(o.download_token)+'" target="_blank" class="t-btn t-btn-g" style="padding:3px 8px;font-size:.7rem;margin-right:4px">⬇️ ZIP</a>';
+      actions += '<a href="api/download-theme?token='+encodeURIComponent(o.download_token)+'" target="_blank" class="t-btn t-btn-g" style="padding:3px 8px;font-size:.7rem;margin-right:4px">⬇️ ZIP</a>';
     }
     if (o.customer && o.customer.phone) {
       var cleanPh = String(o.customer.phone).replace(/\D/g, '');
@@ -1270,7 +1270,7 @@ async function editPost(index) {
   document.getElementById('post-body').value  = '⏳ Content load ho raha hai...';
 
   try {
-    var res  = await fetch('assets/php/get-post.php?slug=' + encodeURIComponent(slug), {
+    var res  = await fetch('api/get-post?slug=' + encodeURIComponent(slug), {
       headers: { 'Authorization': 'Bearer ' + (ADMIN_SESSION_TOKEN || '') }
     });
     var data = await res.json();
@@ -1350,7 +1350,7 @@ async function convertLead(id){
   leads = leads.map(function(l){ return l.id===id?Object.assign({},l,{st:'converted'}):l; });
   renderLeads();
   try {
-    await fetch('assets/php/leads.php', {
+    await fetch('api/leads', {
       method: 'POST',
       headers: {'Content-Type':'application/json', 'Authorization': 'Bearer ' + (ADMIN_SESSION_TOKEN || '')},
       body: JSON.stringify({action:'update_status', id:id, status:'converted'})
@@ -1362,7 +1362,7 @@ async function deleteLead(id){
   leads = leads.filter(function(l){ return l.id!==id; });
   renderLeads();
   try {
-    await fetch('assets/php/leads.php', {
+    await fetch('api/leads', {
       method: 'POST',
       headers: {'Content-Type':'application/json', 'Authorization': 'Bearer ' + (ADMIN_SESSION_TOKEN || '')},
       body: JSON.stringify({action:'delete', id:id})
@@ -1375,7 +1375,7 @@ async function addNewLead(){
   var sv=prompt('Service Needed:')||'';
   var mg=prompt('Note / Message:')||'';
   try {
-    var res = await fetch('assets/php/leads.php', {
+    var res = await fetch('api/leads', {
       method: 'POST',
       headers: {'Content-Type':'application/json', 'Authorization': 'Bearer ' + (ADMIN_SESSION_TOKEN || '')},
       body: JSON.stringify({action:'add', name:n, ph:ph, sv:sv, bg:'TBD', st:'hot', mg:mg})
@@ -2076,7 +2076,7 @@ async function doPublish() {
     var emoji = emojiMap[cat] || '📝';
     var wordCount = body.replace(/<[^>]+>/g,'').trim().split(/\s+/).length;
 
-    var res = await fetch('assets/php/publish.php', {
+    var res = await fetch('api/publish-post', {
       method: 'POST',
       headers: {
         'Content-Type':'application/json',

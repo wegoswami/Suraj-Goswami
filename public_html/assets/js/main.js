@@ -225,7 +225,7 @@ if (contactForm) {
     btn.disabled = true;
     const data = new FormData(contactForm);
     try {
-      const res = await fetch('assets/php/contact.php', { method: 'POST', body: data });
+      const res = await fetch('api/contact', { method: 'POST', body: data });
       const json = await res.json();
       const success = document.getElementById('form-success');
       if (json.success) {
@@ -277,7 +277,7 @@ document.querySelectorAll('.newsletter-form').forEach(form => {
       body.append('email', email);
       body.append('service', 'Newsletter Subscription');
       body.append('message', `Homepage newsletter signup: ${email}`);
-      await fetch('assets/php/save-lead.php', { method: 'POST', body });
+      await fetch('api/save-lead', { method: 'POST', body });
     } catch {
       // Non-fatal fallback still confirms cleanly
     }
@@ -367,8 +367,8 @@ document.addEventListener('DOMContentLoaded', () => {
       desc: 'Conversion-focused websites engineered with semantic schema, Hostinger/SSD deployment, and Razorpay or WhatsApp lead capture.',
       spec1Label: 'Turnaround',
       spec1Val: '7–14 Days',
-      spec2Label: 'Starting At',
-      spec2Val: '₹4,999',
+      spec2Label: 'Booking Model',
+      spec2Val: '50% Advance',
       spec3Label: 'Core Web Vitals',
       spec3Val: '95+ Score',
       estKey: 'custom'
@@ -401,8 +401,8 @@ document.addEventListener('DOMContentLoaded', () => {
       spec1Val: '4.9★ · 62 Reviews',
       spec2Label: 'Delivery',
       spec2Val: '5–7 Days',
-      spec3Label: 'Starting At',
-      spec3Val: '₹3,999',
+      spec3Label: 'Google Maps',
+      spec3Val: 'Verified GBP',
       estKey: 'seo'
     },
     edtech: {
@@ -708,12 +708,12 @@ document.addEventListener('DOMContentLoaded', () => {
   const estRoot = document.getElementById('estimator');
   if (estRoot) {
     const SOLUTIONS = {
-      custom: { name: 'Custom Business Website', baseInr: 4999, baseDays: 7, perPageInr: 650, support: '30 Days Free Support' },
-      wordpress: { name: 'WordPress CMS + Blog', baseInr: 9999, baseDays: 10, perPageInr: 750, support: '90 Days Free Support' },
-      ecom: { name: 'WooCommerce / Online Store', baseInr: 14999, baseDays: 14, perPageInr: 900, support: '90 Days Free Support' },
-      ai: { name: 'AI Tool / Custom Web App', baseInr: 19999, baseDays: 18, perPageInr: 1200, support: '6 Months Priority Support' },
-      mobile: { name: 'Mobile App (iOS & Android)', baseInr: 18000, baseDays: 21, perPageInr: 1100, support: '6 Months Priority Support' },
-      seo: { name: 'Local SEO + Google Business', baseInr: 3999, baseDays: 5, perPageInr: 400, support: 'Monthly Reporting Included' }
+      custom: { name: 'Custom Business Website', baseInr: 7999, baseDays: 7, perPageInr: 750, support: '30 Days Free Support' },
+      wordpress: { name: 'WordPress CMS + Blog', baseInr: 14999, baseDays: 10, perPageInr: 900, support: '90 Days Free Support' },
+      ecom: { name: 'WooCommerce / Online Store', baseInr: 22999, baseDays: 14, perPageInr: 1000, support: '90 Days Free Support' },
+      ai: { name: 'AI Tool / Custom Web App', baseInr: 24999, baseDays: 18, perPageInr: 1500, support: '6 Months Priority Support' },
+      mobile: { name: 'Mobile App (iOS & Android)', baseInr: 24999, baseDays: 21, perPageInr: 1200, support: '6 Months Priority Support' },
+      seo: { name: 'Local SEO + Google Business', baseInr: 5999, baseDays: 5, perPageInr: 500, support: 'Monthly Reporting Included' }
     };
 
     const ADDONS = {
@@ -925,7 +925,7 @@ document.addEventListener('DOMContentLoaded', () => {
         body.append('message', estRoot.dataset.summary || 'Requested custom estimate from homepage calculator.');
 
         try {
-          const res = await fetch('assets/php/save-lead.php', { method: 'POST', body });
+          const res = await fetch('api/save-lead', { method: 'POST', body });
           const json = await res.json();
           renderEstimator();
           if (quoteFeedback) {
