@@ -381,25 +381,13 @@ function buildUpiUri(amountVal, noteVal) {
   return `upi://pay?${params.toString()}`;
 }
 
-app.get('/api/payment-config', async (req, res) => {
+app.get('/api/payment-config', (req, res) => {
   res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
-  let defaultQrDataUrl = '';
-  try {
-    defaultQrDataUrl = await QRCode.toDataURL(buildUpiUri(7999, 'Starter Website'), {
-      width: 240,
-      margin: 2,
-      errorCorrectionLevel: 'M',
-      color: { dark: '#0B1220', light: '#FFFFFF' },
-    });
-  } catch {
-    defaultQrDataUrl = '';
-  }
   return res.json({
     keyId: RAZORPAY_KEY_ID || '',
     configured: Boolean(RAZORPAY_KEY_ID && RAZORPAY_KEY_SECRET),
     upiId: MERCHANT_UPI_ID,
     merchantName: MERCHANT_NAME,
-    defaultQrDataUrl,
   });
 });
 
@@ -1192,7 +1180,7 @@ app.get(['/api/get-post', '/assets/php/get-post.php'], requireAdminAuth, (req, r
   });
 });
 
-// ─── Protect sensitive files, dotfiles & internal setup docs ─────────────────
+// ─── Protect sensitive files, dotfiles, raw PHP source & internal setup docs ──
 app.use((req, res, next) => {
   const reqPath = req.path.toLowerCase();
   if (
@@ -1206,8 +1194,9 @@ app.use((req, res, next) => {
     reqPath.endsWith('.log') ||
     reqPath.endsWith('.bak') ||
     reqPath.endsWith('.sql') ||
+    reqPath.endsWith('.php') ||
+    reqPath.startsWith('/assets/php/') ||
     (reqPath.startsWith('/assets/downloads/') && reqPath.endsWith('.zip')) ||
-    (reqPath.startsWith('/assets/php/') && (reqPath.endsWith('.json') || reqPath.endsWith('config.php'))) ||
     reqPath.endsWith('.htaccess') ||
     reqPath === '/readme.txt' ||
     reqPath === '/domain-setup-guide.txt'

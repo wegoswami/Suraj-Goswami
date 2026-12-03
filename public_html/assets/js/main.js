@@ -214,6 +214,21 @@ document.querySelectorAll('a[href^="#"]').forEach(a => {
   });
 });
 
+/* ─── Shared Node -> PHP Form Post Helper ─── */
+async function postFormWithFallback(primaryUrl, fallbackUrl, formData) {
+  for (const url of [primaryUrl, fallbackUrl]) {
+    try {
+      const res = await fetch(url, { method: 'POST', body: formData });
+      const raw = await res.text();
+      if (!res.ok || !raw || !raw.trim().startsWith('{')) continue;
+      return JSON.parse(raw);
+    } catch {
+      // Try next endpoint
+    }
+  }
+  throw new Error('Submission endpoints unavailable');
+}
+
 /* ─── Contact Form ─── */
 const contactForm = document.getElementById('contact-form');
 if (contactForm) {
@@ -225,8 +240,7 @@ if (contactForm) {
     btn.disabled = true;
     const data = new FormData(contactForm);
     try {
-      const res = await fetch('api/contact', { method: 'POST', body: data });
-      const json = await res.json();
+      const json = await postFormWithFallback('api/contact', 'assets/php/contact.php', data);
       const success = document.getElementById('form-success');
       if (json.success) {
         if (success) success.style.display = 'block';
@@ -251,7 +265,7 @@ if (contactForm) {
   });
 }
 
-/* ─── Newsletter Form (persisted via /assets/php/save-lead.php) ─── */
+/* ─── Newsletter Form (Node API -> PHP fallback) ─── */
 document.querySelectorAll('.newsletter-form').forEach(form => {
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -277,7 +291,7 @@ document.querySelectorAll('.newsletter-form').forEach(form => {
       body.append('email', email);
       body.append('service', 'Newsletter Subscription');
       body.append('message', `Homepage newsletter signup: ${email}`);
-      await fetch('api/save-lead', { method: 'POST', body });
+      await postFormWithFallback('api/save-lead', 'assets/php/save-lead.php', body);
     } catch {
       // Non-fatal fallback still confirms cleanly
     }
@@ -925,8 +939,7 @@ document.addEventListener('DOMContentLoaded', () => {
         body.append('message', estRoot.dataset.summary || 'Requested custom estimate from homepage calculator.');
 
         try {
-          const res = await fetch('api/save-lead', { method: 'POST', body });
-          const json = await res.json();
+          const json = await postFormWithFallback('api/save-lead', 'assets/php/save-lead.php', body);
           renderEstimator();
           if (quoteFeedback) {
             quoteFeedback.style.display = 'block';

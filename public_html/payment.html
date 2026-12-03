@@ -169,35 +169,6 @@
       border-radius: 99px;
       border: 1px solid rgba(16,185,129,0.2);
     }
-    .upi-qr-card {
-      background: #ffffff;
-      border-radius: 12px;
-      padding: 14px;
-      display: inline-flex;
-      flex-direction: column;
-      align-items: center;
-      margin: 10px auto 14px;
-      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.16);
-      border: 1px solid rgba(15, 23, 42, 0.08);
-    }
-    .upi-qr-card img {
-      width: 196px;
-      height: 196px;
-      display: block;
-      object-fit: contain;
-    }
-    .upi-qr-fallback {
-      display: none;
-      width: 196px;
-      padding: 18px 12px;
-      background: #f8fafc;
-      color: #0f172a;
-      border-radius: 8px;
-      font-size: 0.8rem;
-      line-height: 1.45;
-      font-weight: 600;
-      text-align: center;
-    }
     .upi-jump-link {
       display: inline-flex;
       align-items: center;
@@ -213,6 +184,7 @@
       font-weight: 600;
       text-decoration: none;
       transition: var(--transition);
+      text-align: center;
     }
     .upi-jump-link:hover { border-color: var(--accent); }
     .upi-utr-box {
@@ -220,6 +192,23 @@
       padding-top: 16px;
       border-top: 1px solid var(--border);
       text-align: left;
+    }
+    .upi-utr-row {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      align-items: stretch;
+    }
+    .upi-utr-row input {
+      flex: 1;
+      min-width: 170px;
+    }
+    .upi-utr-row button {
+      white-space: nowrap;
+    }
+    .upi-section.highlight-pulse {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 2px rgba(14, 165, 233, 0.35);
     }
     .receipt-card {
       max-width: 520px;
@@ -286,11 +275,29 @@
       font-size: 0.88rem;
       line-height: 1.5;
     }
+    .receipt-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      justify-content: center;
+    }
     @media (max-width: 860px) {
-      .payment-grid { grid-template-columns: 1fr; gap: 24px; }
-      .order-summary, .upi-section { padding: 20px 18px; }
-      .plan-select-card { padding: 15px 16px; gap: 12px; }
+      .payment-grid { grid-template-columns: 1fr; gap: 22px; }
+      .order-summary, .upi-section { padding: 20px 16px; }
+      .plan-select-card { padding: 14px 14px; gap: 12px; }
+      .plan-price { white-space: nowrap; flex-shrink: 0; }
       .pay-split-grid { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 520px) {
+      .pay-btn { padding: 15px 16px; font-size: 0.98rem; }
+      .upi-utr-row { flex-direction: column; }
+      .upi-utr-row input, .upi-utr-row button { width: 100%; min-width: 0; padding: 12px 14px; justify-content: center; }
+      .success-screen { padding: 28px 16px; }
+      .receipt-card { padding: 14px 16px; }
+      .receipt-actions { flex-direction: column; }
+      .receipt-actions .btn { width: 100%; justify-content: center; }
+      .payment-methods { gap: 6px; }
+      .pm-badge { font-size: 0.74rem; padding: 4px 10px; }
     }
   </style>
 
@@ -325,7 +332,7 @@
 <section class="page-banner">
   <div class="container">
     <h1>Secure <span class="text-gradient">Payment</span></h1>
-    <p style="color:var(--text-muted);margin-top:10px;position:relative;">100% Secure · Direct UPI QR · Cards · Net Banking · Wallets</p>
+    <p style="color:var(--text-muted);margin-top:10px;position:relative;">100% Secure · Direct UPI · Cards · Net Banking · Wallets</p>
     <div class="breadcrumb">
       <a href="index.html">Home</a><span class="sep">›</span><span class="current">Payment</span>
     </div>
@@ -353,7 +360,7 @@
         <div class="receipt-row"><span>Status</span><strong id="receipt-status" style="color:#10B981;">Verified</strong></div>
         <div class="receipt-row"><span>Date</span><strong id="receipt-date">—</strong></div>
       </div>
-      <div style="display:flex;flex-wrap:wrap;gap:12px;justify-content:center;">
+      <div class="receipt-actions">
         <a href="#" id="theme-download-btn" class="btn btn-primary btn-lg" style="display:none;" target="_blank">⬇️ Download SurajRank Pro (ZIP)</a>
         <a href="https://wa.me/917289056643" id="wa-confirm" class="btn btn-wa btn-lg" target="_blank" rel="noopener noreferrer">📲 Send Paid Order to Suraj on WhatsApp</a>
         <button type="button" id="copy-order-btn" onclick="copyLastOrderSummary()" class="btn btn-outline btn-lg">📋 Copy Order Slip</button>
@@ -501,7 +508,7 @@
             <span>🔒</span>
             <span id="pay-btn-text">Pay ₹7,999 Securely</span>
           </button>
-          <a href="#upi-section" class="upi-jump-link">⚡ Or Scan Direct UPI QR / Pay via GPay &amp; PhonePe ↓</a>
+          <a href="#upi-section" class="upi-jump-link">⚡ Or Pay Directly via UPI (GPay, PhonePe &amp; Paytm) ↓</a>
 
           <!-- Payment Methods -->
           <div style="margin-top:14px;">
@@ -573,21 +580,16 @@
           <!-- UPI Direct Section -->
           <div class="upi-section" id="upi-section" style="margin-top:24px;">
             <p style="font-size:0.8rem;color:var(--accent);text-transform:uppercase;letter-spacing:0.08em;font-weight:700;margin-bottom:6px;">⚡ Instant Direct UPI (Active 24/7)</p>
-            <p style="font-size:0.86rem;color:var(--text-muted);margin-bottom:8px;">Scan QR with GPay, PhonePe, Paytm or BHIM:</p>
-            <div class="upi-qr-card">
-              <img id="upi-qr-img" src="api/upi-qr?amount=7999&amp;plan=Starter%20Website" alt="UPI Payment QR Code" onerror="handleQrLoadError()">
-              <div id="upi-qr-fallback" class="upi-qr-fallback">Scan not available on this connection — copy the UPI ID below or tap "Open UPI App on Mobile".</div>
-              <span style="font-size:0.72rem;color:#334155;font-weight:700;margin-top:4px;" id="upi-qr-caption">Scan to Pay ₹7,999</span>
-            </div>
+            <p style="font-size:0.86rem;color:var(--text-muted);margin-bottom:8px;">Copy UPI ID or open GPay, PhonePe, Paytm or BHIM directly:</p>
             <div>
               <div class="upi-id" onclick="copyUPI()" id="upi-id-display">
                 suraj1461997-3@okhdfcbank
               </div>
             </div>
-            <div class="copy-tip">👆 Click UPI ID to copy</div>
+            <div class="copy-tip">👆 Tap UPI ID to copy</div>
             <div id="copy-confirm">✅ UPI ID copied!</div>
             <div style="margin-top:14px;display:flex;flex-direction:column;gap:8px;">
-              <a id="upi-app-link" href="upi://pay?pa=suraj1461997-3@okhdfcbank&pn=Suraj%20Goswami%20Digital&am=7999&cu=INR" class="btn btn-primary btn-sm" style="width:100%;justify-content:center;">
+              <a id="upi-app-link" href="upi://pay?pa=suraj1461997-3@okhdfcbank&pn=Suraj%20Goswami%20Digital&am=7999&cu=INR" class="btn btn-primary btn-sm" style="width:100%;justify-content:center;padding:12px 16px;">
                 📲 Open UPI App on Mobile (₹7,999)
               </a>
             </div>
@@ -597,15 +599,15 @@
               <label for="upi-utr" style="display:block;font-size:0.82rem;font-weight:600;margin-bottom:6px;color:var(--text);">
                 Paid via UPI? Enter 12-Digit UTR / Transaction ID:
               </label>
-              <div style="display:flex;gap:8px;flex-wrap:wrap;">
-                <input type="text" id="upi-utr" class="form-control" placeholder="e.g. 432198765432" style="flex:1;min-width:160px;">
-                <button type="button" id="upi-confirm-btn" onclick="submitUpiPayment()" class="btn btn-wa btn-sm" style="white-space:nowrap;">
+              <div class="upi-utr-row">
+                <input type="text" id="upi-utr" class="form-control" placeholder="e.g. 432198765432">
+                <button type="button" id="upi-confirm-btn" onclick="submitUpiPayment()" class="btn btn-wa btn-sm">
                   ✅ Confirm UPI Payment
                 </button>
               </div>
               <div id="upi-utr-msg" style="display:none;margin-top:8px;font-size:0.8rem;line-height:1.45;"></div>
               <p style="font-size:0.75rem;color:var(--text-dim);margin-top:8px;">
-                Submitting UTR records your order immediately &amp; generates your payment receipt.
+                Submitting UTR records your order immediately &amp; generates your WhatsApp order slip.
               </p>
             </div>
           </div>
@@ -651,6 +653,7 @@
 
 <script src="assets/js/domain-config.js"></script>
 <script src="assets/js/main.js"></script>
+<script src="assets/js/chat.js"></script>
 <script>
 /* ============================================================
    PAYMENT PAGE LOGIC
@@ -697,53 +700,8 @@ function clearPayStatus() {
   if (el) el.style.display = 'none';
 }
 
-let qrFetchSeq = 0;
-
-function handleQrLoadError() {
-  const qrImg = document.getElementById('upi-qr-img');
-  const fallback = document.getElementById('upi-qr-fallback');
-  if (qrImg && qrImg.dataset.retried !== '1') {
-    qrImg.dataset.retried = '1';
-    refreshQrDataUrl(currentAmount, currentPlan);
-    return;
-  }
-  if (qrImg) qrImg.style.display = 'none';
-  if (fallback) fallback.style.display = 'block';
-}
-
-async function refreshQrDataUrl(amount, plan) {
-  const qrImg = document.getElementById('upi-qr-img');
-  const fallback = document.getElementById('upi-qr-fallback');
-  if (!qrImg) return;
-  const seq = ++qrFetchSeq;
-  const safeAmt = amount > 0 ? amount : 0;
-  const tn = encodeURIComponent(plan || 'Service Payment');
-  try {
-    const res = await fetch(`api/upi-qr?format=json&amount=${encodeURIComponent(safeAmt)}&plan=${tn}&t=${Date.now()}`, { cache: 'no-store' });
-    if (!res.ok) throw new Error('QR fetch failed');
-    const data = await res.json();
-    if (seq !== qrFetchSeq) return;
-    if (data && data.dataUrl && data.dataUrl.startsWith('data:image/')) {
-      qrImg.src = data.dataUrl;
-      qrImg.style.display = 'block';
-      if (fallback) fallback.style.display = 'none';
-      return;
-    }
-  } catch {
-    // Fall back to direct PNG endpoint if JSON fetch fails
-  }
-  if (seq !== qrFetchSeq) return;
-  const pngSrc = `api/upi-qr?amount=${encodeURIComponent(safeAmt)}&plan=${tn}`;
-  if (qrImg.getAttribute('src') !== pngSrc) {
-    qrImg.src = pngSrc;
-  }
-}
-
 function updateUpiDeepLink(amount, plan) {
   const upiLink = document.getElementById('upi-app-link');
-  const qrImg = document.getElementById('upi-qr-img');
-  const qrCaption = document.getElementById('upi-qr-caption');
-  const fallback = document.getElementById('upi-qr-fallback');
   const safeAmt = amount > 0 ? amount : 0;
   const tn = encodeURIComponent(plan || 'Service Payment');
   if (upiLink) {
@@ -751,17 +709,6 @@ function updateUpiDeepLink(amount, plan) {
     upiLink.textContent = safeAmt
       ? `📲 Open UPI App on Mobile (₹${safeAmt.toLocaleString('en-IN')})`
       : '📲 Open UPI App on Mobile';
-  }
-  if (qrImg) {
-    qrImg.dataset.retried = '0';
-    qrImg.style.display = 'block';
-    if (fallback) fallback.style.display = 'none';
-    refreshQrDataUrl(safeAmt, plan);
-  }
-  if (qrCaption) {
-    qrCaption.textContent = safeAmt
-      ? `Scan to Pay ₹${safeAmt.toLocaleString('en-IN')}`
-      : 'Scan QR & Enter Amount in UPI App';
   }
 }
 
@@ -859,21 +806,31 @@ function updateSummary(amount, plan) {
   updateUpiDeepLink(amount, plan);
 }
 
+async function fetchConfigWithFallback() {
+  const urls = ['api/payment-config?t=' + Date.now(), 'assets/php/payment-config.php?t=' + Date.now()];
+  for (const url of urls) {
+    try {
+      const res = await fetch(url, { cache: 'no-store' });
+      if (!res.ok) continue;
+      const raw = await res.text();
+      if (!raw || !raw.trim().startsWith('{')) continue;
+      return JSON.parse(raw);
+    } catch {
+      // Try next endpoint
+    }
+  }
+  return null;
+}
+
 async function loadPaymentGatewayConfig() {
   try {
-    const res = await fetch('api/payment-config?t=' + Date.now(), { cache: 'no-store' });
-    const cfg = await res.json();
+    const cfg = await fetchConfigWithFallback();
     razorpayKeyId = cfg && cfg.keyId ? cfg.keyId : '';
     razorpayConfigured = Boolean(cfg && cfg.configured && razorpayKeyId);
-    const qrImg = document.getElementById('upi-qr-img');
-    if (cfg && cfg.defaultQrDataUrl && qrImg && currentAmount === 7999 && currentPlan === 'Starter Website' && !qrImg.src.startsWith('data:image/')) {
-      qrImg.src = cfg.defaultQrDataUrl;
-      qrImg.style.display = 'block';
-    }
     if (razorpayConfigured) {
       clearPayStatus();
     } else {
-      showPayStatus('Direct UPI QR & UTR confirmation (below/right panel) is active 24/7. Razorpay Card/NetBanking checkout activates automatically once RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET are set in server environment.', false);
+      showPayStatus('Direct UPI (GPay / PhonePe / Paytm) is active 24/7 below — instant WhatsApp confirmation. Add Razorpay keys on server to enable Card/NetBanking.', false);
     }
   } catch {
     razorpayConfigured = false;
@@ -902,6 +859,7 @@ function ensureRazorpaySdk() {
 async function postJsonWithFallback(primaryUrl, fallbackUrl, payload) {
   const urls = [primaryUrl, fallbackUrl].filter(Boolean);
   let lastErr = '';
+  let allUnavailable = true;
   for (const url of urls) {
     try {
       const res = await fetch(url, {
@@ -915,8 +873,8 @@ async function postJsonWithFallback(primaryUrl, fallbackUrl, payload) {
         body: JSON.stringify(payload),
       });
       const raw = await res.text();
-      if (!raw || !raw.trim()) {
-        lastErr = `Empty response from server (HTTP ${res.status})`;
+      if (res.status === 404 || res.status === 405 || !raw || !raw.trim()) {
+        lastErr = `Endpoint unavailable (HTTP ${res.status})`;
         continue;
       }
       let parsed;
@@ -926,18 +884,22 @@ async function postJsonWithFallback(primaryUrl, fallbackUrl, payload) {
         lastErr = `Invalid server response (HTTP ${res.status})`;
         continue;
       }
-      if (res.status === 404 || res.status === 405) {
-        lastErr = parsed && (parsed.msg || parsed.message)
-          ? (parsed.msg || parsed.message)
-          : `Endpoint unavailable (HTTP ${res.status})`;
-        continue;
-      }
+      allUnavailable = false;
       return parsed;
     } catch (err) {
       lastErr = err && err.message ? err.message : 'Network error';
     }
   }
-  return { success: false, msg: lastErr || 'Online gateway unavailable.' };
+  return { success: false, unavailable: allUnavailable, msg: lastErr || 'Online gateway unavailable.' };
+}
+
+function scrollToDirectUpi() {
+  const upiSec = document.getElementById('upi-section');
+  if (upiSec) {
+    upiSec.classList.add('highlight-pulse');
+    upiSec.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    setTimeout(() => upiSec.classList.remove('highlight-pulse'), 2800);
+  }
 }
 
 async function initiatePayment() {
@@ -956,7 +918,7 @@ async function initiatePayment() {
   btn.disabled = true;
   document.getElementById('pay-btn-text').textContent = 'Opening Payment...';
 
-  // Step 1: Create Razorpay Order via /api/create-order (with legacy fallback)
+  // Step 1: Create Razorpay Order via /api/create-order (with PHP fallback)
   const order = await postJsonWithFallback('api/create-order', 'assets/php/create-order.php', {
     amount: currentAmount,
     product: currentPlan,
@@ -970,7 +932,12 @@ async function initiatePayment() {
   if (!order || !order.success || !activeKey) {
     btn.disabled = false;
     document.getElementById('pay-btn-text').textContent = 'Pay ₹' + currentAmount.toLocaleString('en-IN') + ' Securely';
-    showPayStatus((order && order.msg ? order.msg : 'Online gateway unavailable.') + ' Please scan the Direct UPI QR code on the right panel.', true);
+    const isMissingGateway = order && (order.unavailable || String(order.msg || '').toLowerCase().includes('not configured') || String(order.msg || '').toLowerCase().includes('unavailable'));
+    const friendlyMsg = isMissingGateway
+      ? 'Card/NetBanking gateway requires live Razorpay server keys on this host. Pay instantly via Direct UPI below (tap "Open UPI App" or copy ' + YOUR_UPI + ') and submit your 12-digit UTR!'
+      : ((order && order.msg ? order.msg : 'Online gateway unavailable.') + ' Please use Direct UPI below to pay & confirm immediately.');
+    showPayStatus(friendlyMsg, false);
+    scrollToDirectUpi();
     return;
   }
 
@@ -981,7 +948,8 @@ async function initiatePayment() {
   if (!sdkReady) {
     btn.disabled = false;
     document.getElementById('pay-btn-text').textContent = 'Pay ₹' + currentAmount.toLocaleString('en-IN') + ' Securely';
-    showPayStatus('Razorpay checkout script could not load (popup/adblocker may be blocking checkout.razorpay.com). Please scan the Direct UPI QR (' + YOUR_UPI + ') on the right.', true);
+    showPayStatus('Razorpay checkout script could not load (adblocker/network). Use Direct UPI (' + YOUR_UPI + ') below instead.', true);
+    scrollToDirectUpi();
     return;
   }
 
@@ -1058,7 +1026,7 @@ async function initiatePayment() {
     rzp.on('payment.failed', function(response) {
       btn.disabled = false;
       document.getElementById('pay-btn-text').textContent = 'Try Again';
-      showPayStatus('Payment failed: ' + (response.error && response.error.description ? response.error.description : 'Transaction declined') + '. You can try again or use Direct UPI QR.', true);
+      showPayStatus('Payment failed: ' + (response.error && response.error.description ? response.error.description : 'Transaction declined') + '. You can try again or pay via Direct UPI below.', true);
     });
     rzp.open();
   } catch (e) {
@@ -1085,12 +1053,12 @@ async function submitUpiPayment() {
   const utr   = document.getElementById('upi-utr').value.trim();
 
   if (!name) {
-    setUtrMsg('Please enter your Full Name on the left form first.', true);
+    setUtrMsg('Please enter your Full Name in the form above first.', true);
     document.getElementById('pay-name').focus();
     return;
   }
   if (!phone || phone.replace(/\D/g, '').length < 10) {
-    setUtrMsg('Please enter your 10-digit WhatsApp number on the left form first.', true);
+    setUtrMsg('Please enter your 10-digit WhatsApp number in the form above first.', true);
     document.getElementById('pay-phone').focus();
     return;
   }
@@ -1098,7 +1066,8 @@ async function submitUpiPayment() {
     setUtrMsg('Please select a plan or enter at least ₹100.', true);
     return;
   }
-  if (!utr || utr.replace(/[^a-zA-Z0-9-]/g, '').length < 6) {
+  const cleanUtr = utr.replace(/[^a-zA-Z0-9-]/g, '').toUpperCase();
+  if (!cleanUtr || cleanUtr.length < 6) {
     setUtrMsg('Please enter your valid 12-digit UPI UTR / Reference number.', true);
     document.getElementById('upi-utr').focus();
     return;
@@ -1109,42 +1078,72 @@ async function submitUpiPayment() {
   btn.textContent = 'Recording...';
 
   try {
-    const data = await postJsonWithFallback('api/upi-submit', null, {
+    const data = await postJsonWithFallback('api/upi-submit', 'assets/php/upi-submit.php', {
       name,
       phone,
       email,
       note,
       product: currentPlan,
       amount: currentAmount,
-      utr,
+      utr: cleanUtr,
     });
     btn.disabled = false;
     btn.textContent = '✅ Confirm UPI Payment';
 
-    if (!data || !data.success) {
-      setUtrMsg((data && data.msg) || 'Could not record UPI payment.', true);
+    if (data && data.success) {
+      onPaymentSuccess({
+        paymentId: `${data.utr || cleanUtr} (${data.order_id})`,
+        orderId: data.order_id,
+        method: 'Direct UPI (' + YOUR_UPI + ')',
+        statusText: data.status === 'paid' ? 'Verified & Paid' : 'Recorded — Pending Quick Verification',
+        statusColor: data.status === 'paid' ? '#10B981' : '#F59E0B',
+        name,
+        phone,
+        email,
+        note,
+        downloadToken: data.download_token || null,
+        whatsappUrl: data.whatsapp_url || '',
+        whatsappText: data.whatsapp_text || '',
+        isUpi: true,
+      });
       return;
     }
 
+    if (data && !data.unavailable && data.msg) {
+      setUtrMsg(data.msg, true);
+      return;
+    }
+
+    // Fallback when running on static host without API/PHP: generate receipt & WhatsApp order slip
+    const localOrderId = 'upi_' + Date.now().toString(36);
     onPaymentSuccess({
-      paymentId: `${data.utr} (${data.order_id})`,
-      orderId: data.order_id,
+      paymentId: `${cleanUtr} (${localOrderId})`,
+      orderId: localOrderId,
       method: 'Direct UPI (' + YOUR_UPI + ')',
-      statusText: data.status === 'paid' ? 'Verified & Paid' : 'Recorded — Pending Quick Verification',
-      statusColor: data.status === 'paid' ? '#10B981' : '#F59E0B',
+      statusText: 'UTR Submitted — Send on WhatsApp',
+      statusColor: '#F59E0B',
       name,
       phone,
       email,
       note,
-      downloadToken: data.download_token || null,
-      whatsappUrl: data.whatsapp_url || '',
-      whatsappText: data.whatsapp_text || '',
       isUpi: true,
     });
-  } catch (err) {
+  } catch {
     btn.disabled = false;
     btn.textContent = '✅ Confirm UPI Payment';
-    setUtrMsg('Network error. Please confirm directly on WhatsApp.', true);
+    const localOrderId = 'upi_' + Date.now().toString(36);
+    onPaymentSuccess({
+      paymentId: `${cleanUtr} (${localOrderId})`,
+      orderId: localOrderId,
+      method: 'Direct UPI (' + YOUR_UPI + ')',
+      statusText: 'UTR Submitted — Send on WhatsApp',
+      statusColor: '#F59E0B',
+      name,
+      phone,
+      email,
+      note,
+      isUpi: true,
+    });
   }
 }
 
@@ -1303,19 +1302,5 @@ window.addEventListener('DOMContentLoaded', function() {
   }
 });
 </script>
-<script src="assets/js/chat.js"></script>
-<!--Start of Tawk.to Script-->
-<script type="text/javascript">
-var Tawk_API=Tawk_API||{}, Tawk_LoadStart=new Date();
-(function(){
-var s1=document.createElement("script"),s0=document.getElementsByTagName("script")[0];
-s1.async=true;
-s1.src='https://embed.tawk.to/69fd339f4960f31c3616ee5f/1jo2h3alm';
-s1.charset='UTF-8';
-s1.setAttribute('crossorigin','*');
-s0.parentNode.insertBefore(s1,s0);
-})();
-</script>
-<!--End of Tawk.to Script-->
 </body>
 </html>
