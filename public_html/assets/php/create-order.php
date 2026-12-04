@@ -19,11 +19,8 @@ $customerName = sgd_sanitize((string) ($data['name'] ?? ''));
 $customerPhone = sgd_sanitize((string) ($data['phone'] ?? ''));
 $customerEmail = sgd_sanitize((string) ($data['email'] ?? ''));
 $customerNote = sgd_sanitize((string) ($data['note'] ?? ''));
-$amount = (float) ($data['amount'] ?? 0);
-
-if (stripos($product, 'surajrank pro') !== false) {
-    $amount = 1999;
-}
+$pricing = sgd_resolve_pricing((float) ($data['amount'] ?? 0), $product, (string) ($data['coupon'] ?? ''), $data['items'] ?? null);
+$amount = (float) $pricing['amount'];
 
 if (!is_finite($amount) || $amount < 1) {
     sgd_json_response(['success' => false, 'msg' => 'Invalid amount'], 400);
@@ -47,6 +44,7 @@ curl_setopt_array($ch, [
             'product'       => $product,
             'customer_name' => $customerName,
             'phone'         => $customerPhone,
+            'coupon'        => $pricing['coupon'] ?: 'none',
         ],
     ]),
     CURLOPT_TIMEOUT        => 20,
@@ -70,6 +68,10 @@ if ($httpCode < 200 || $httpCode >= 300 || !is_array($order) || empty($order['id
 $orders = sgd_load_json('orders.json', []);
 $orders[$order['id']] = [
     'product'  => $product,
+    'items'    => $pricing['items'],
+    'subtotal' => $pricing['subtotal'],
+    'discount' => $pricing['discount'],
+    'coupon'   => $pricing['coupon'],
     'amount'   => $amount,
     'method'   => 'razorpay',
     'status'   => 'created',
@@ -87,5 +89,8 @@ sgd_json_response([
     'success'  => true,
     'order_id' => $order['id'],
     'amount'   => $amount,
+    'subtotal' => $pricing['subtotal'],
+    'discount' => $pricing['discount'],
+    'coupon'   => $pricing['coupon'],
     'key_id'   => $cfg['key_id'],
 ]);

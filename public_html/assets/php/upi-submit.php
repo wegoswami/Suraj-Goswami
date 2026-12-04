@@ -12,11 +12,8 @@ $email = sgd_sanitize((string) ($data['email'] ?? ''));
 $note = sgd_sanitize((string) ($data['note'] ?? ''));
 $product = sgd_sanitize((string) ($data['product'] ?? 'Service Payment')) ?: 'Service Payment';
 $utr = strtoupper(preg_replace('/[^A-Za-z0-9-]/', '', trim((string) ($data['utr'] ?? ''))));
-$amount = (float) ($data['amount'] ?? 0);
-
-if (stripos($product, 'surajrank pro') !== false) {
-    $amount = 1999;
-}
+$pricing = sgd_resolve_pricing((float) ($data['amount'] ?? 0), $product, (string) ($data['coupon'] ?? ''), $data['items'] ?? null);
+$amount = (float) $pricing['amount'];
 
 if (strlen($name) < 2) {
     sgd_json_response(['success' => false, 'msg' => 'Please enter your full name.'], 400);
@@ -31,15 +28,28 @@ if (strlen($utr) < 6 || strlen($utr) > 32) {
     sgd_json_response(['success' => false, 'msg' => 'Enter a valid UPI Transaction ID / 12-digit UTR number.'], 400);
 }
 
+$incomingLast10 = substr(preg_replace('/\D/', '', $phone), -10);
 $orders = sgd_load_json('orders.json', []);
 foreach ($orders as $existingId => $existingOrder) {
     if (is_array($existingOrder) && ($existingOrder['utr'] ?? '') === $utr) {
+        $existingLast10 = substr(preg_replace('/\D/', '', (string) ($existingOrder['customer']['phone'] ?? '')), -10);
+        $sameClientAndAmount = ($incomingLast10 !== '' && $existingLast10 === $incomingLast10 && (int) round((float) ($existingOrder['amount'] ?? 0)) === (int) round($amount));
+        if (!$sameClientAndAmount) {
+            sgd_json_response([
+                'success'   => false,
+                'duplicate' => true,
+                'msg'       => 'Ye UTR number pehle hi ek order mein use ho chuka hai! Har payment ke liye naya 12-digit UTR enter karein.',
+            ], 409);
+        }
         sgd_json_response([
             'success'       => true,
             'duplicate'     => true,
             'order_id'      => $existingId,
             'utr'           => $utr,
             'amount'        => $existingOrder['amount'] ?? $amount,
+            'subtotal'      => $existingOrder['subtotal'] ?? ($existingOrder['amount'] ?? $amount),
+            'discount'      => $existingOrder['discount'] ?? 0,
+            'coupon'        => $existingOrder['coupon'] ?? '',
             'product'       => $existingOrder['product'] ?? $product,
             'status'        => $existingOrder['status'] ?? 'pending_verification',
             'created'       => $existingOrder['created'] ?? date('Y-m-d H:i:s'),
@@ -52,6 +62,10 @@ foreach ($orders as $existingId => $existingOrder) {
 $orderId = 'upi_' . bin2hex(random_bytes(6));
 $order = [
     'product'  => $product,
+    'items'    => $pricing['items'],
+    'subtotal' => $pricing['subtotal'],
+    'discount' => $pricing['discount'],
+    'coupon'   => $pricing['coupon'],
     'amount'   => $amount,
     'method'   => 'upi',
     'status'   => 'pending_verification',
@@ -72,6 +86,9 @@ sgd_json_response([
     'order_id'      => $orderId,
     'utr'           => $utr,
     'amount'        => $amount,
+    'subtotal'      => $pricing['subtotal'],
+    'discount'      => $pricing['discount'],
+    'coupon'        => $pricing['coupon'],
     'product'       => $product,
     'status'        => 'pending_verification',
     'created'       => $order['created'],

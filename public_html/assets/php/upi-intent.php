@@ -11,11 +11,9 @@ $phone = sgd_sanitize((string) ($data['phone'] ?? ''));
 $email = sgd_sanitize((string) ($data['email'] ?? ''));
 $note = sgd_sanitize((string) ($data['note'] ?? ''));
 $product = sgd_sanitize((string) ($data['product'] ?? 'Service Payment')) ?: 'Service Payment';
-$amount = (float) ($data['amount'] ?? 0);
+$pricing = sgd_resolve_pricing((float) ($data['amount'] ?? 0), $product, (string) ($data['coupon'] ?? ''), $data['items'] ?? null);
+$amount = (float) $pricing['amount'];
 
-if (stripos($product, 'surajrank pro') !== false) {
-    $amount = 1999;
-}
 if (!is_finite($amount) || $amount < 100) {
     sgd_json_response(['success' => false, 'msg' => 'Invalid amount'], 400);
 }
@@ -36,6 +34,10 @@ if (
 $prev = is_array($orders[$orderId] ?? null) ? $orders[$orderId] : [];
 $orders[$orderId] = array_merge($prev, [
     'product'  => $product,
+    'items'    => $pricing['items'],
+    'subtotal' => $pricing['subtotal'],
+    'discount' => $pricing['discount'],
+    'coupon'   => $pricing['coupon'],
     'amount'   => $amount,
     'method'   => 'upi',
     'status'   => $prev['status'] ?? 'awaiting_payment',
@@ -54,5 +56,8 @@ sgd_json_response([
     'order_id' => $orderId,
     'status'   => $orders[$orderId]['status'],
     'amount'   => $amount,
+    'subtotal' => $pricing['subtotal'],
+    'discount' => $pricing['discount'],
+    'coupon'   => $pricing['coupon'],
     'product'  => $product,
 ]);

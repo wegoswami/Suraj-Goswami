@@ -21,13 +21,20 @@
   let activeOrderId = '';
   let pollTimer = null;
   let completed = false;
+  const VALID_COUPONS = { FIRST10: 10, WELCOME10: 10 };
+  const COUPON_STORAGE_KEY = 'sgd_coupon_v1';
+  let lastSuccessOrder = null;
   let modalState = {
     basePlan: 'Professional Website',
     baseAmount: 14999,
     mode: 'full',
     note: '',
     currentPlan: 'Professional Website',
+    preDiscountAmount: 14999,
+    discount: 0,
+    coupon: '',
     currentAmount: 14999,
+    items: [],
   };
 
   function injectStyles() {
@@ -193,10 +200,16 @@
             </div>
           </div>
 
+          <div style="display:flex;gap:6px;margin-bottom:10px;">
+            <input type="text" id="sgd-rzp-coupon-in" placeholder="Promo code (e.g. FIRST10 for 10% OFF)" style="flex:1;padding:8px 10px;border-radius:8px;border:1px solid var(--border);background:var(--bg-2,#0B1120);color:var(--text);font-size:0.8rem;text-transform:uppercase;">
+            <button type="button" id="sgd-rzp-coupon-btn" class="btn btn-sm btn-outline" style="padding:7px 12px;font-size:0.76rem;">Apply</button>
+          </div>
+          <div id="sgd-rzp-coupon-msg" style="display:none;font-size:0.74rem;margin-bottom:8px;"></div>
+
           <div class="sgd-rzp-summary">
             <div>
               <div style="font-size:0.72rem;color:var(--text-muted);" id="sgd-rzp-sum-plan">Professional Website</div>
-              <div style="font-size:0.72rem;color:#10B981;">Instant WhatsApp Receipt Included</div>
+              <div style="font-size:0.72rem;color:#10B981;" id="sgd-rzp-sum-note">Instant WhatsApp Receipt Included</div>
             </div>
             <div style="font-family:var(--font-display);font-size:1.35rem;font-weight:800;color:var(--accent,#0EA5E9);" id="sgd-rzp-sum-amt">₹14,999</div>
           </div>
@@ -241,7 +254,11 @@
             <div style="display:flex;justify-content:space-between;padding:5px 0;"><span style="color:var(--text-muted);">Amount Paid</span><strong id="sgd-rzp-succ-amt" style="color:#10B981;">—</strong></div>
           </div>
           <a id="sgd-rzp-dl-btn" href="#" class="btn btn-primary" style="display:none;width:100%;justify-content:center;margin-bottom:10px;" target="_blank">⬇️ Download SurajRank Pro (ZIP)</a>
-          <a id="sgd-rzp-wa-btn" href="https://wa.me/${OWNER_PHONE}" target="_blank" rel="noopener noreferrer" class="btn btn-wa" style="width:100%;justify-content:center;">📲 Send Order to Suraj on WhatsApp</a>
+          <a id="sgd-rzp-wa-btn" href="https://wa.me/${OWNER_PHONE}" target="_blank" rel="noopener noreferrer" class="btn btn-wa" style="width:100%;justify-content:center;margin-bottom:10px;">📲 Send Order to Suraj on WhatsApp</a>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+            <button type="button" id="sgd-rzp-pdf-btn" class="btn btn-sm btn-outline" style="justify-content:center;">🖨️ Print / PDF Receipt</button>
+            <button type="button" id="sgd-rzp-txt-btn" class="btn btn-sm btn-outline" style="justify-content:center;">📄 Download .TXT</button>
+          </div>
         </div>
       </div>
     `;
@@ -271,6 +288,32 @@
     document.getElementById('sgd-rzp-check-now').addEventListener('click', () => checkStatusNow(true));
     document.getElementById('sgd-rzp-utr-btn').addEventListener('click', submitFallbackUpi);
     document.getElementById('sgd-rzp-upi-deep').addEventListener('click', trackUpiDeepIntent);
+    document.getElementById('sgd-rzp-coupon-btn').addEventListener('click', () => {
+      const code = document.getElementById('sgd-rzp-coupon-in').value.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+      const msgEl = document.getElementById('sgd-rzp-coupon-msg');
+      if (!code) {
+        modalState.coupon = '';
+        try { localStorage.removeItem(COUPON_STORAGE_KEY); } catch {}
+        msgEl.style.display = 'none';
+      } else if (VALID_COUPONS[code]) {
+        modalState.coupon = code;
+        try { localStorage.setItem(COUPON_STORAGE_KEY, code); } catch {}
+        msgEl.textContent = `✅ ${code} applied (${VALID_COUPONS[code]}% OFF)!`;
+        msgEl.style.color = '#10B981';
+        msgEl.style.display = 'block';
+      } else {
+        msgEl.textContent = 'Invalid code. Try FIRST10 for 10% OFF.';
+        msgEl.style.color = '#F87171';
+        msgEl.style.display = 'block';
+      }
+      syncModalUI();
+    });
+    document.getElementById('sgd-rzp-pdf-btn').addEventListener('click', () => {
+      if (window.SGDReceipts && lastSuccessOrder) window.SGDReceipts.printReceipt(lastSuccessOrder);
+    });
+    document.getElementById('sgd-rzp-txt-btn').addEventListener('click', () => {
+      if (window.SGDReceipts && lastSuccessOrder) window.SGDReceipts.downloadTextReceipt(lastSuccessOrder);
+    });
   }
 
   function showModalAlert(msg, isError) {
@@ -289,15 +332,23 @@
   }
 
   function syncModalUI() {
+    const isBundle = Array.isArray(modalState.items) && modalState.items.length > 0;
     const isDigital = modalState.basePlan.toLowerCase().includes('surajrank');
-    const eligible = !isDigital && modalState.baseAmount >= 3000;
+    const eligible = !isBundle && !isDigital && modalState.baseAmount >= 3000;
     if (!eligible) modalState.mode = 'full';
 
     const advAmt = Math.max(100, Math.round(modalState.baseAmount * 0.5));
-    modalState.currentAmount = (eligible && modalState.mode === 'advance') ? advAmt : modalState.baseAmount;
+    const preDiscount = (eligible && modalState.mode === 'advance') ? advAmt : modalState.baseAmount;
+    modalState.preDiscountAmount = preDiscount;
     modalState.currentPlan = (eligible && modalState.mode === 'advance')
       ? modalState.basePlan + ' (50% Advance)'
       : modalState.basePlan;
+
+    const pct = VALID_COUPONS[modalState.coupon] || 0;
+    let disc = (pct > 0 && preDiscount >= 200) ? Math.round((preDiscount * pct) / 100) : 0;
+    if (preDiscount - disc < 100 && preDiscount >= 100) disc = Math.max(0, preDiscount - 100);
+    modalState.discount = disc;
+    modalState.currentAmount = Math.max(0, preDiscount - disc);
 
     const splitEl = document.getElementById('sgd-rzp-split');
     if (splitEl) splitEl.style.display = eligible ? 'grid' : 'none';
@@ -308,6 +359,10 @@
 
     document.getElementById('sgd-rzp-title').textContent = modalState.basePlan;
     document.getElementById('sgd-rzp-sum-plan').textContent = modalState.currentPlan;
+    document.getElementById('sgd-rzp-sum-note').textContent = disc > 0
+      ? `Coupon ${modalState.coupon} applied (-₹${disc.toLocaleString('en-IN')} saved!)`
+      : 'Instant WhatsApp Receipt Included';
+
     const amtStr = '₹' + modalState.currentAmount.toLocaleString('en-IN');
     document.getElementById('sgd-rzp-sum-amt').textContent = amtStr;
     document.getElementById('sgd-rzp-pay-upi').textContent = `⚡ Pay ${amtStr} via UPI (GPay / PhonePe — Auto-Verify)`;
@@ -322,6 +377,7 @@
       amount: String(modalState.baseAmount),
       mode: modalState.mode,
     });
+    if (modalState.coupon) qs.set('coupon', modalState.coupon);
     if (modalState.note) qs.set('note', modalState.note);
     document.getElementById('sgd-rzp-fullpage-link').href = apiUrl('payment.html?' + qs.toString());
   }
@@ -340,6 +396,22 @@
     if (completed) return;
     completed = true;
     stopPolling();
+    lastSuccessOrder = {
+      orderId: info.orderId || info.paymentId,
+      paymentId: info.paymentId || info.orderId,
+      product: info.product || modalState.currentPlan,
+      items: info.items || modalState.items,
+      subtotal: info.subtotal || modalState.preDiscountAmount,
+      discount: info.discount != null ? info.discount : modalState.discount,
+      coupon: info.coupon != null ? info.coupon : modalState.coupon,
+      amount: info.amount || modalState.currentAmount,
+      name: info.name || document.getElementById('sgd-rzp-name')?.value.trim() || 'Client',
+      phone: info.phone || document.getElementById('sgd-rzp-phone')?.value.trim() || '',
+      email: document.getElementById('sgd-rzp-email')?.value.trim() || '',
+      note: document.getElementById('sgd-rzp-note')?.value.trim() || modalState.note || '',
+      method: info.method || 'Razorpay / UPI',
+      status: 'paid',
+    };
     document.getElementById('sgd-rzp-form-view').style.display = 'none';
     document.getElementById('sgd-rzp-success-view').style.display = 'block';
 
@@ -356,18 +428,19 @@
     } else {
       dlBtn.style.display = 'none';
       noteEl.textContent = info.autoFetched
-        ? 'UPI/Razorpay payment automatically verify ho gaya! Ab WhatsApp par order slip send karein.'
-        : 'Payment verified! Aapka project slot confirm ho gaya hai.';
+        ? 'UPI/Razorpay payment automatically verify ho gaya! Receipt download karein ya WhatsApp par send karein.'
+        : 'Payment verified! Receipt download karein aur WhatsApp par slot confirm karein.';
     }
 
     const slip = info.whatsappText || [
       'NEW PAID ORDER — Suraj Goswami Digital',
       'Order / Ref ID: ' + (info.paymentId || info.orderId),
       'Service: ' + (info.product || modalState.currentPlan),
+      lastSuccessOrder.coupon && lastSuccessOrder.discount > 0 ? (`Coupon (${lastSuccessOrder.coupon}): -₹${lastSuccessOrder.discount}`) : '',
       'Amount: ₹' + Number(info.amount || modalState.currentAmount).toLocaleString('en-IN'),
       'Client: ' + (info.name || ''),
       'WhatsApp: ' + (info.phone || ''),
-    ].join('\n');
+    ].filter(Boolean).join('\n');
     const waHref = info.whatsappUrl || (`https://wa.me/${OWNER_PHONE}?text=${encodeURIComponent(slip)}`);
     const waBtn = document.getElementById('sgd-rzp-wa-btn');
     waBtn.href = waHref;
@@ -432,7 +505,9 @@
       order_id: activeOrderId.startsWith('upi_') ? activeOrderId : '',
       name, phone, email, note,
       product: modalState.currentPlan,
-      amount: modalState.currentAmount,
+      amount: modalState.preDiscountAmount,
+      coupon: modalState.coupon,
+      items: modalState.items,
     }).then((res) => {
       if (res && res.success && res.order_id) startPolling(res.order_id);
     }).catch(() => {});
@@ -455,7 +530,9 @@
     const data = await postJson('api/upi-submit', 'assets/php/upi-submit.php', {
       name, phone, email, note,
       product: modalState.currentPlan,
-      amount: modalState.currentAmount,
+      amount: modalState.preDiscountAmount,
+      coupon: modalState.coupon,
+      items: modalState.items,
       utr,
     });
     btn.disabled = false;
@@ -464,8 +541,11 @@
         paymentId: utr + ' (' + data.order_id + ')',
         orderId: data.order_id,
         product: modalState.currentPlan,
-        amount: modalState.currentAmount,
+        amount: data.amount || modalState.currentAmount,
+        discount: data.discount != null ? data.discount : modalState.discount,
+        coupon: data.coupon || modalState.coupon,
         name, phone,
+        method: 'Direct UPI',
         downloadToken: data.download_token || null,
         whatsappUrl: data.whatsapp_url || '',
         whatsappText: data.whatsapp_text || '',
@@ -499,8 +579,10 @@
     };
 
     const order = await postJson('api/create-order', 'assets/php/create-order.php', {
-      amount: modalState.currentAmount,
+      amount: modalState.preDiscountAmount,
       product: modalState.currentPlan,
+      coupon: modalState.coupon,
+      items: modalState.items,
       name, phone, email, note,
     });
 
@@ -614,6 +696,24 @@
     modalState.baseAmount = Number(cfg.amount) > 0 ? Math.round(Number(cfg.amount)) : 14999;
     modalState.mode = cfg.mode === 'advance' ? 'advance' : 'full';
     modalState.note = cfg.note || '';
+    modalState.items = Array.isArray(cfg.items) ? cfg.items : [];
+    let storedCoupon = '';
+    try { storedCoupon = String(localStorage.getItem(COUPON_STORAGE_KEY) || '').toUpperCase(); } catch {}
+    const reqCoupon = String(cfg.coupon || storedCoupon || '').toUpperCase();
+    modalState.coupon = VALID_COUPONS[reqCoupon] ? reqCoupon : '';
+
+    const couponIn = document.getElementById('sgd-rzp-coupon-in');
+    const couponMsg = document.getElementById('sgd-rzp-coupon-msg');
+    if (couponIn) couponIn.value = modalState.coupon;
+    if (couponMsg) {
+      if (modalState.coupon) {
+        couponMsg.textContent = `✅ ${modalState.coupon} applied (${VALID_COUPONS[modalState.coupon]}% OFF)!`;
+        couponMsg.style.color = '#10B981';
+        couponMsg.style.display = 'block';
+      } else {
+        couponMsg.style.display = 'none';
+      }
+    }
 
     if (cfg.name) document.getElementById('sgd-rzp-name').value = cfg.name;
     if (cfg.phone) document.getElementById('sgd-rzp-phone').value = cfg.phone;
@@ -626,7 +726,16 @@
     ensureRazorpaySdk();
   }
 
-  window.SGDCheckout = { open: openCheckout, close: closeModal };
+  function syncCouponExternal() {
+    let stored = '';
+    try { stored = String(localStorage.getItem(COUPON_STORAGE_KEY) || '').toUpperCase(); } catch {}
+    modalState.coupon = VALID_COUPONS[stored] ? stored : '';
+    const couponIn = document.getElementById('sgd-rzp-coupon-in');
+    if (couponIn) couponIn.value = modalState.coupon;
+    syncModalUI();
+  }
+
+  window.SGDCheckout = { open: openCheckout, close: closeModal, syncCoupon: syncCouponExternal };
 
   // Global live click interception across all site pages
   document.addEventListener('click', function (e) {

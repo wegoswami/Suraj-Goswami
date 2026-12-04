@@ -102,8 +102,15 @@ const publicWriteRateLimit = createRateLimiter(
   'Too many submissions from your connection. Please wait a few minutes.'
 );
 
+const lookupRateLimit = createRateLimiter(
+  10 * 60 * 1000,
+  40,
+  'Too many order lookup requests. Please wait a few minutes.'
+);
+
 app.use(['/api/admin/login', '/api/admin/claim'], authRateLimit);
-app.use(['/api/contact', '/assets/php/contact.php', '/api/save-lead', '/assets/php/save-lead.php', '/api/create-order', '/assets/php/create-order.php', '/api/upi-submit', '/api/upi-intent', '/assets/php/upi-intent.php'], publicWriteRateLimit);
+app.use(['/api/order-lookup', '/assets/php/order-lookup.php'], lookupRateLimit);
+app.use(['/api/contact', '/assets/php/contact.php', '/api/save-lead', '/assets/php/save-lead.php', '/api/create-order', '/assets/php/create-order.php', '/api/upi-submit', '/assets/php/upi-submit.php', '/api/upi-intent', '/assets/php/upi-intent.php'], publicWriteRateLimit);
 
 // ─── Data Persistence Helpers (in-memory + server-side JSON store) ───────────
 function ensureDataDir() {
@@ -435,6 +442,7 @@ function buildOrderWhatsAppText(orderId, order) {
     `Order ID: ${orderId}`,
     `Ref / Pay ID: ${ref}`,
     `Service: ${o.product || 'Website / Service'}`,
+    o.coupon && Number(o.discount) > 0 ? `Coupon (${o.coupon}): -Rs. ${Number(o.discount).toLocaleString('en-IN')}` : '',
     `Amount: Rs. ${amt.toLocaleString('en-IN')}`,
     `Method: ${methodLabel}`,
     `Status: ${statusLabel}`,
@@ -639,6 +647,51 @@ app.post(['/api/leads', '/assets/php/leads.php'], requireAdminAuth, (req, res) =
   return res.json({ success: false, message: 'Unknown action' });
 });
 
+// ─── Coupon & Itemized Pricing Helper ────────────────────────────────────────
+const PROMO_COUPONS = {
+  FIRST10: { pct: 10, label: '10% First Order Discount' },
+  WELCOME10: { pct: 10, label: '10% Welcome Discount' },
+};
+
+function resolveOrderPricing(rawAmount, rawProduct, rawCoupon, rawItems) {
+  const product = sanitizeInput(rawProduct || 'Payment') || 'Payment';
+  const couponCode = String(rawCoupon || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+  let items = [];
+  if (Array.isArray(rawItems) && rawItems.length > 0) {
+    items = rawItems.slice(0, 20).map((it) => {
+      const name = sanitizeInput(it?.name || 'Service Package').slice(0, 100);
+      const qty = Math.max(1, Math.min(20, parseInt(it?.qty, 10) || 1));
+      let price = Math.max(0, Math.round(Number(it?.price) || 0));
+      if (name.toLowerCase().includes('surajrank pro')) {
+        price = 1999;
+      }
+      return { name, qty, price };
+    }).filter((it) => it.price > 0);
+  }
+
+  let subtotal = items.length > 0
+    ? items.reduce((sum, it) => sum + (it.price * it.qty), 0)
+    : Math.round(parseFloat(rawAmount || 0));
+
+  if (items.length === 0 && product.toLowerCase().includes('surajrank pro')) {
+    subtotal = 1999;
+  }
+
+  let discount = 0;
+  let appliedCoupon = '';
+  if (couponCode && PROMO_COUPONS[couponCode] && subtotal >= 200) {
+    const pct = PROMO_COUPONS[couponCode].pct;
+    discount = Math.round((subtotal * pct) / 100);
+    if (subtotal - discount < 100) {
+      discount = Math.max(0, subtotal - 100);
+    }
+    appliedCoupon = couponCode;
+  }
+
+  const amount = Math.max(0, subtotal - discount);
+  return { product, items, subtotal, discount, amount, coupon: appliedCoupon };
+}
+
 // POST /api/create-order (and legacy /assets/php/create-order.php)
 app.post(['/api/create-order', '/assets/php/create-order.php'], async (req, res) => {
   if (!RAZORPAY_KEY_ID || !RAZORPAY_KEY_SECRET) {
@@ -649,22 +702,12 @@ app.post(['/api/create-order', '/assets/php/create-order.php'], async (req, res)
   }
 
   const data = req.body || {};
-  const product = sanitizeInput(data.product || 'Payment') || 'Payment';
   const customerName = sanitizeInput(data.name || '');
   const customerPhone = sanitizeInput(data.phone || '');
   const customerEmail = sanitizeInput(data.email || '');
   const customerNote = sanitizeInput(data.note || '');
-  let amount = parseFloat(data.amount || 0);
-
-  const LOCKED_PRICES = {
-    'surajrank pro': 1999,
-  };
-  for (const [needle, price] of Object.entries(LOCKED_PRICES)) {
-    if (product.toLowerCase().includes(needle)) {
-      amount = price;
-      break;
-    }
-  }
+  const pricing = resolveOrderPricing(data.amount, data.product || 'Payment', data.coupon, data.items);
+  const { product, items, subtotal, discount, amount, coupon } = pricing;
 
   if (!Number.isFinite(amount) || amount < 1) {
     return res.json({ success: false, msg: 'Invalid amount' });
@@ -683,7 +726,7 @@ app.post(['/api/create-order', '/assets/php/create-order.php'], async (req, res)
       body: JSON.stringify({
         amount: amountPaise,
         currency: 'INR',
-        notes: { product, customer_name: customerName, phone: customerPhone },
+        notes: { product, customer_name: customerName, phone: customerPhone, coupon: coupon || 'none' },
       }),
     });
 
@@ -708,6 +751,10 @@ app.post(['/api/create-order', '/assets/php/create-order.php'], async (req, res)
 
     ordersStore[order.id] = {
       product,
+      items,
+      subtotal,
+      discount,
+      coupon,
       amount,
       method: 'razorpay',
       status: 'created',
@@ -920,6 +967,10 @@ app.get(['/api/order-status', '/assets/php/order-status.php'], async (req, res) 
     payment_method: order.payment_method || order.method || 'razorpay',
     vpa: order.vpa || '',
     utr: order.utr || '',
+    subtotal: order.subtotal || order.amount || 0,
+    discount: order.discount || 0,
+    coupon: order.coupon || '',
+    items: Array.isArray(order.items) ? order.items : [],
     amount: order.amount || 0,
     product: order.product || 'Website / Service',
     method: order.method || 'razorpay',
@@ -931,6 +982,89 @@ app.get(['/api/order-status', '/assets/php/order-status.php'], async (req, res) 
   });
 });
 
+// GET /api/order-lookup (Customer Order Tracking by Order ID or 10-digit Mobile Number)
+app.get(['/api/order-lookup', '/assets/php/order-lookup.php'], async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+  const q = String(req.query?.q || '').trim();
+  if (!q || q.length < 6 || q.length > 64) {
+    return res.status(400).json({ success: false, msg: 'Enter a valid Order ID or 10-digit WhatsApp number.' });
+  }
+
+  const cleanDigits = q.replace(/\D/g, '');
+  const isOrderIdQuery = /^(order_|upi_)[a-zA-Z0-9_-]{4,60}$/.test(q);
+  const matches = [];
+
+  if (isOrderIdQuery) {
+    let ord = ordersStore[q] || null;
+    if (q.startsWith('order_') && (!ord || ord.status !== 'paid')) {
+      const paidItem = await fetchRazorpayOrderPayment(q);
+      if (paidItem && paidItem.id) {
+        const acq = paidItem.acquirer_data || {};
+        ord = finalizePaidOrder(q, paidItem.id, {
+          payment_method: paidItem.method || 'razorpay',
+          vpa: String(paidItem.vpa || paidItem.upi?.vpa || '').trim(),
+          utr: String(acq.rrn || acq.upi_transaction_id || '').trim(),
+          amount: paidItem.amount ? Math.round(Number(paidItem.amount) / 100) : 0,
+        });
+      }
+    }
+    if (ord) {
+      matches.push([q, ord]);
+    }
+  } else if (cleanDigits.length >= 10) {
+    const targetLast10 = cleanDigits.slice(-10);
+    for (const [id, ord] of Object.entries(ordersStore)) {
+      if (!ord || typeof ord !== 'object') continue;
+      const ordPhoneDigits = String(ord.customer?.phone || '').replace(/\D/g, '');
+      if (ordPhoneDigits.length >= 10 && ordPhoneDigits.slice(-10) === targetLast10) {
+        if (id.startsWith('order_') && ord.status !== 'paid') {
+          const paidItem = await fetchRazorpayOrderPayment(id);
+          if (paidItem && paidItem.id) {
+            const acq = paidItem.acquirer_data || {};
+            finalizePaidOrder(id, paidItem.id, {
+              payment_method: paidItem.method || 'razorpay',
+              vpa: String(paidItem.vpa || paidItem.upi?.vpa || '').trim(),
+              utr: String(acq.rrn || acq.upi_transaction_id || '').trim(),
+              amount: paidItem.amount ? Math.round(Number(paidItem.amount) / 100) : 0,
+            });
+          }
+        }
+        matches.push([id, ordersStore[id] || ord]);
+      }
+    }
+  } else {
+    return res.status(400).json({ success: false, msg: 'Enter full Order ID (order_... / upi_...) or 10-digit mobile number.' });
+  }
+
+  matches.sort((a, b) => String(b[1]?.created || '').localeCompare(String(a[1]?.created || '')));
+  const results = matches.slice(0, 20).map(([id, o]) => ({
+    order_id: id,
+    status: o.status || 'created',
+    payment_id: o.payment_id || '',
+    utr: o.utr || '',
+    payment_method: o.payment_method || o.method || 'razorpay',
+    method: o.method || 'razorpay',
+    product: o.product || 'Website / Service',
+    items: Array.isArray(o.items) ? o.items : [],
+    subtotal: o.subtotal || o.amount || 0,
+    discount: o.discount || 0,
+    coupon: o.coupon || '',
+    amount: o.amount || 0,
+    customer: {
+      name: o.customer?.name || 'Client',
+      phone: o.customer?.phone || '',
+      note: o.customer?.note || '',
+    },
+    created: o.created || '',
+    verified_at: o.verified_at || '',
+    download_token: o.download_token || null,
+    whatsapp_url: buildOrderWhatsAppUrl(id, o),
+    whatsapp_text: buildOrderWhatsAppText(id, o),
+  }));
+
+  return res.json({ success: true, orders: results });
+});
+
 // POST /api/upi-intent (Registers UPI deep-link initiation so auto-fetch polling can track it)
 app.post(['/api/upi-intent', '/assets/php/upi-intent.php'], (req, res) => {
   const data = req.body || {};
@@ -938,12 +1072,9 @@ app.post(['/api/upi-intent', '/assets/php/upi-intent.php'], (req, res) => {
   const phone = sanitizeInput(data.phone || '');
   const email = sanitizeInput(data.email || '');
   const note = sanitizeInput(data.note || '');
-  const product = sanitizeInput(data.product || 'Service Payment') || 'Service Payment';
-  let amount = parseFloat(data.amount || 0);
+  const pricing = resolveOrderPricing(data.amount, data.product || 'Service Payment', data.coupon, data.items);
+  const { product, items, subtotal, discount, amount, coupon } = pricing;
 
-  if (product.toLowerCase().includes('surajrank pro')) {
-    amount = 1999;
-  }
   if (!Number.isFinite(amount) || amount < 100) {
     return res.status(400).json({ success: false, msg: 'Invalid amount' });
   }
@@ -960,6 +1091,10 @@ app.post(['/api/upi-intent', '/assets/php/upi-intent.php'], (req, res) => {
   ordersStore[orderId] = {
     ...(ordersStore[orderId] || {}),
     product,
+    items,
+    subtotal,
+    discount,
+    coupon,
     amount,
     method: 'upi',
     status: ordersStore[orderId]?.status || 'awaiting_payment',
@@ -973,6 +1108,9 @@ app.post(['/api/upi-intent', '/assets/php/upi-intent.php'], (req, res) => {
     order_id: orderId,
     status: ordersStore[orderId].status,
     amount,
+    subtotal,
+    discount,
+    coupon,
     product,
   });
 });
@@ -1027,24 +1165,16 @@ app.post('/api/razorpay-webhook', async (req, res) => {
   return res.json({ received: true });
 });
 
-// POST /api/upi-submit (Direct UPI UTR Submission & Recording)
-app.post('/api/upi-submit', (req, res) => {
+// POST /api/upi-submit (Direct UPI UTR Submission & Recording with Duplicate UTR Guard)
+app.post(['/api/upi-submit', '/assets/php/upi-submit.php'], (req, res) => {
   const data = req.body || {};
   const name = sanitizeInput(data.name);
   const phone = sanitizeInput(data.phone);
   const email = sanitizeInput(data.email);
   const note = sanitizeInput(data.note);
-  const product = sanitizeInput(data.product || 'Service Payment') || 'Service Payment';
   const utrRaw = String(data.utr || '').trim().toUpperCase().replace(/[^A-Z0-9-]/g, '');
-
-  let amount = parseFloat(data.amount || 0);
-  const LOCKED_PRICES = { 'surajrank pro': 1999 };
-  for (const [needle, price] of Object.entries(LOCKED_PRICES)) {
-    if (product.toLowerCase().includes(needle)) {
-      amount = price;
-      break;
-    }
-  }
+  const pricing = resolveOrderPricing(data.amount, data.product || 'Service Payment', data.coupon, data.items);
+  const { product, items, subtotal, discount, amount, coupon } = pricing;
 
   if (!name || name.length < 2) {
     return res.status(400).json({ success: false, msg: 'Please enter your full name.' });
@@ -1059,15 +1189,28 @@ app.post('/api/upi-submit', (req, res) => {
     return res.status(400).json({ success: false, msg: 'Enter a valid UPI Transaction ID / 12-digit UTR number.' });
   }
 
-  // Prevent duplicate UTR submission
+  // Duplicate UTR protection: reject reuse across different clients/orders, allow safe idempotent retry for identical phone+amount
+  const incomingLast10 = phone.replace(/\D/g, '').slice(-10);
   for (const [existingId, existingOrder] of Object.entries(ordersStore)) {
     if (existingOrder && existingOrder.utr && existingOrder.utr === utrRaw) {
+      const existingLast10 = String(existingOrder.customer?.phone || '').replace(/\D/g, '').slice(-10);
+      const sameClientAndAmount = Boolean(incomingLast10 && existingLast10 === incomingLast10 && Number(existingOrder.amount) === Number(amount));
+      if (!sameClientAndAmount) {
+        return res.status(409).json({
+          success: false,
+          duplicate: true,
+          msg: 'Ye UTR number pehle hi ek order mein use ho chuka hai! Har payment ke liye naya 12-digit UTR enter karein.',
+        });
+      }
       return res.json({
         success: true,
         duplicate: true,
         order_id: existingId,
         utr: utrRaw,
         amount: existingOrder.amount,
+        subtotal: existingOrder.subtotal || existingOrder.amount,
+        discount: existingOrder.discount || 0,
+        coupon: existingOrder.coupon || '',
         product: existingOrder.product,
         status: existingOrder.status || 'pending_verification',
         created: existingOrder.created,
@@ -1083,6 +1226,10 @@ app.post('/api/upi-submit', (req, res) => {
 
   const newUpiOrder = {
     product,
+    items,
+    subtotal,
+    discount,
+    coupon,
     amount,
     method: 'upi',
     status: 'pending_verification',
@@ -1112,7 +1259,7 @@ app.post('/api/upi-submit', (req, res) => {
     bg: String(amount),
     st: 'warm',
     dt: created,
-    mg: `UTR: ${utrRaw}${note ? ' · ' + note : ''}`,
+    mg: `UTR: ${utrRaw}${coupon ? ' · Coupon: ' + coupon : ''}${note ? ' · ' + note : ''}`,
   });
   saveJsonStore('leads.json', leadsStore);
   notifyOwnerWhatsApp(orderId, newUpiOrder);
@@ -1122,6 +1269,9 @@ app.post('/api/upi-submit', (req, res) => {
     order_id: orderId,
     utr: utrRaw,
     amount,
+    subtotal,
+    discount,
+    coupon,
     product,
     status: 'pending_verification',
     created,

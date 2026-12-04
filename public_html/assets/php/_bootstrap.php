@@ -77,6 +77,60 @@ function sgd_save_json(string $name, array $data): void {
     @file_put_contents($path, json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE), LOCK_EX);
 }
 
+function sgd_resolve_pricing(float $rawAmount, string $product, string $rawCoupon = '', $rawItems = null): array {
+    $couponCode = strtoupper(preg_replace('/[^A-Za-z0-9]/', '', trim($rawCoupon)));
+    $coupons = [
+        'FIRST10'   => ['pct' => 10, 'label' => '10% First Order Discount'],
+        'WELCOME10' => ['pct' => 10, 'label' => '10% Welcome Discount'],
+    ];
+    $items = [];
+    if (is_array($rawItems) && count($rawItems) > 0) {
+        foreach (array_slice($rawItems, 0, 20) as $it) {
+            if (!is_array($it)) continue;
+            $itName = substr(sgd_sanitize((string) ($it['name'] ?? 'Service Package')), 0, 100);
+            $itQty = max(1, min(20, (int) ($it['qty'] ?? 1)));
+            $itPrice = max(0, (int) round((float) ($it['price'] ?? 0)));
+            if (stripos($itName, 'surajrank pro') !== false) {
+                $itPrice = 1999;
+            }
+            if ($itPrice > 0) {
+                $items[] = ['name' => $itName, 'qty' => $itQty, 'price' => $itPrice];
+            }
+        }
+    }
+
+    $subtotal = 0;
+    if (count($items) > 0) {
+        foreach ($items as $it) {
+            $subtotal += ($it['price'] * $it['qty']);
+        }
+    } else {
+        $subtotal = (int) round($rawAmount);
+        if (stripos($product, 'surajrank pro') !== false) {
+            $subtotal = 1999;
+        }
+    }
+
+    $discount = 0;
+    $appliedCoupon = '';
+    if ($couponCode !== '' && isset($coupons[$couponCode]) && $subtotal >= 200) {
+        $discount = (int) round(($subtotal * $coupons[$couponCode]['pct']) / 100);
+        if (($subtotal - $discount) < 100) {
+            $discount = max(0, $subtotal - 100);
+        }
+        $appliedCoupon = $couponCode;
+    }
+
+    return [
+        'product'  => $product,
+        'items'    => $items,
+        'subtotal' => $subtotal,
+        'discount' => $discount,
+        'coupon'   => $appliedCoupon,
+        'amount'   => max(0, $subtotal - $discount),
+    ];
+}
+
 function sgd_build_whatsapp_text(string $orderId, array $order): string {
     $cust = is_array($order['customer'] ?? null) ? $order['customer'] : [];
     $amt = (int) round((float) ($order['amount'] ?? 0));
@@ -90,12 +144,17 @@ function sgd_build_whatsapp_text(string $orderId, array $order): string {
         'Order ID: ' . $orderId,
         'Ref / Pay ID: ' . $ref,
         'Service: ' . ($order['product'] ?? 'Website / Service'),
+    ];
+    if (!empty($order['coupon']) && (int) ($order['discount'] ?? 0) > 0) {
+        $lines[] = 'Coupon (' . $order['coupon'] . '): -Rs. ' . number_format((int) $order['discount']);
+    }
+    $lines = array_merge($lines, [
         'Amount: Rs. ' . number_format($amt),
         'Method: ' . $method,
         'Status: ' . $status,
         'Client Name: ' . ($cust['name'] ?? 'Customer'),
         'WhatsApp: ' . ($cust['phone'] ?? 'Not provided'),
-    ];
+    ]);
     if (!empty($cust['email'])) {
         $lines[] = 'Email: ' . $cust['email'];
     }

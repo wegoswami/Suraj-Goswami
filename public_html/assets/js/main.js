@@ -117,15 +117,19 @@ document.addEventListener('click', (e) => {
   item.classList.toggle('open');
 });
 
-/* ─── Portfolio Filter (shared across index.html + portfolio.html) ─── */
+/* ─── Portfolio & Template Filter (scoped per section across pages) ─── */
 const filterBtns = document.querySelectorAll('.filter-btn');
 if (filterBtns.length) {
   filterBtns.forEach(btn => {
     btn.addEventListener('click', () => {
-      filterBtns.forEach(b => b.classList.remove('active'));
+      const bar = btn.closest('.portfolio-filters');
+      const barBtns = bar ? bar.querySelectorAll('.filter-btn') : filterBtns;
+      barBtns.forEach(b => b.classList.remove('active'));
       btn.classList.add('active');
       const filter = btn.dataset.filter;
-      document.querySelectorAll('.portfolio-card, .project-card-v2').forEach(card => {
+      if (!filter) return;
+      const scope = btn.closest('section') || document;
+      scope.querySelectorAll('.portfolio-card, .project-card-v2, .rmw-card').forEach(card => {
         const categories = (card.dataset.category || '').split(/\s+/);
         if (filter === 'all' || categories.includes(filter)) {
           card.style.display = '';
@@ -646,6 +650,22 @@ document.addEventListener('DOMContentLoaded', () => {
         'Direct call (+91 70506 98843) conversion button'
       ],
       estPreset: 'seo'
+    },
+    wepromote: {
+      category: 'Client Platform · Digital Agency Storefront',
+      title: 'WePromote.co.in — New Delhi Digital Marketing Agency',
+      urlLabel: 'https://wepromote.co.in/',
+      url: 'https://wepromote.co.in/',
+      secondaryLabel: 'Portfolio Archive',
+      secondaryUrl: 'portfolio.html',
+      summary: 'End-to-end digital agency storefront for WePromote (Naraina Vihar, New Delhi) built with 27+ transparent INR service packages, coupon discounts, Direct UPI checkout, prepaid client wallet, downloadable receipts, and instant WhatsApp order alerts.',
+      deliverables: [
+        '27+ searchable digital growth packages across 8 categories',
+        'Direct Merchant UPI payment verification & duplicate UTR guard',
+        'Customer prepaid wallet, passbook & 1-click checkout',
+        'Downloadable HTML/PDF & TXT invoices + Order Tracking portal'
+      ],
+      estPreset: 'custom'
     }
   };
 

@@ -388,7 +388,8 @@
         <a href="#" id="theme-download-btn" class="btn btn-primary btn-lg" style="display:none;" target="_blank">⬇️ Download SurajRank Pro (ZIP)</a>
         <a href="https://wa.me/917289056643" id="wa-confirm" class="btn btn-wa btn-lg" target="_blank" rel="noopener noreferrer">📲 Send Paid Order to Suraj on WhatsApp</a>
         <button type="button" id="copy-order-btn" onclick="copyLastOrderSummary()" class="btn btn-outline btn-lg">📋 Copy Order Slip</button>
-        <button type="button" onclick="window.print()" class="btn btn-outline btn-lg">🖨️ Print Receipt</button>
+        <button type="button" onclick="downloadPayReceiptPdf()" class="btn btn-outline btn-lg">🖨️ Print / Save PDF</button>
+        <button type="button" onclick="downloadPayReceiptTxt()" class="btn btn-outline btn-lg">📄 Download .TXT</button>
       </div>
     </div>
 
@@ -578,9 +579,14 @@
               <span class="label">Amount</span>
               <span class="val" id="summary-amount">₹7,999</span>
             </div>
+            <div style="display:flex;gap:8px;margin-bottom:14px;">
+              <input type="text" id="pay-coupon-input" class="form-control" placeholder="Promo code (e.g. FIRST10)" style="padding:8px 10px;font-size:0.82rem;text-transform:uppercase;">
+              <button type="button" onclick="applyPaymentCoupon()" class="btn btn-sm btn-outline" style="white-space:nowrap;">Apply</button>
+            </div>
+            <div id="pay-coupon-msg" style="display:none;font-size:0.78rem;margin:-8px 0 12px;"></div>
             <div class="summary-row">
               <span class="label">Discount</span>
-              <span style="display:flex;align-items:center;gap:8px;"><span class="val" style="color:#10B981;">₹0</span><span class="discount-badge">FREE CONSULT</span></span>
+              <span style="display:flex;align-items:center;gap:8px;"><span class="val" id="summary-discount" style="color:#10B981;">₹0</span><span class="discount-badge" id="summary-discount-badge">FREE CONSULT</span></span>
             </div>
             <div class="summary-row total">
               <span>Total</span>
@@ -690,6 +696,8 @@
 <script src="assets/js/domain-config.js"></script>
 <script src="assets/js/main.js"></script>
 <script src="assets/js/chat.js"></script>
+<script src="assets/js/receipts.js"></script>
+<script src="assets/js/store-enhancements.js"></script>
 <script>
 /* ============================================================
    PAYMENT PAGE LOGIC
@@ -749,9 +757,59 @@ function updateUpiDeepLink(amount, plan) {
 }
 
 let fullPlanAmount = 7999;
+let preDiscountAmount = 7999;
 let basePlanName = 'Starter Website';
 let paymentMode = 'full'; // 'full' | 'advance'
+let activeCoupon = '';
+let couponDiscount = 0;
 let lastOrderWhatsAppText = '';
+let lastCompletedOrderObj = null;
+const PAY_COUPONS = { FIRST10: 10, WELCOME10: 10 };
+
+function computeDiscount(subtotal, code) {
+  const pct = PAY_COUPONS[code] || 0;
+  let d = (pct > 0 && subtotal >= 200) ? Math.round((subtotal * pct) / 100) : 0;
+  if (subtotal - d < 100 && subtotal >= 100) d = Math.max(0, subtotal - 100);
+  return d;
+}
+
+function applyPaymentCoupon(silent) {
+  const inputEl = document.getElementById('pay-coupon-input');
+  const msgEl = document.getElementById('pay-coupon-msg');
+  const code = String((inputEl && inputEl.value) || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+  if (!code) {
+    activeCoupon = '';
+    try { localStorage.removeItem('sgd_coupon_v1'); } catch {}
+    if (msgEl) msgEl.style.display = 'none';
+  } else if (PAY_COUPONS[code]) {
+    activeCoupon = code;
+    try { localStorage.setItem('sgd_coupon_v1', code); } catch {}
+    if (msgEl) {
+      msgEl.textContent = `✅ ${code} applied (${PAY_COUPONS[code]}% Instant Discount)`;
+      msgEl.style.color = '#10B981';
+      msgEl.style.display = 'block';
+    }
+  } else {
+    if (!silent && msgEl) {
+      msgEl.textContent = 'Invalid code. Try FIRST10 for 10% OFF.';
+      msgEl.style.color = '#F87171';
+      msgEl.style.display = 'block';
+    }
+    return;
+  }
+  if (document.getElementById('pay-split-box')?.classList.contains('show') || preDiscountAmount === fullPlanAmount) {
+    applyPaymentModeUI();
+  } else {
+    updateCustomAmount();
+  }
+}
+
+window.addEventListener('sgd:coupon-changed', function (e) {
+  const code = String((e && e.detail && e.detail.code) || '').toUpperCase();
+  const inp = document.getElementById('pay-coupon-input');
+  if (inp) inp.value = code;
+  applyPaymentCoupon(true);
+});
 
 function applyPaymentModeUI() {
   const splitBox = document.getElementById('pay-split-box');
@@ -776,7 +834,9 @@ function applyPaymentModeUI() {
   if (fullBtn) fullBtn.classList.toggle('active', paymentMode === 'full');
   if (advBtn) advBtn.classList.toggle('active', paymentMode === 'advance');
 
-  currentAmount = (eligible && paymentMode === 'advance') ? advAmt : fullPlanAmount;
+  preDiscountAmount = (eligible && paymentMode === 'advance') ? advAmt : fullPlanAmount;
+  couponDiscount = computeDiscount(preDiscountAmount, activeCoupon);
+  currentAmount = Math.max(0, preDiscountAmount - couponDiscount);
   currentPlan = (eligible && paymentMode === 'advance')
     ? `${basePlanName} (50% Advance)`
     : basePlanName;
@@ -819,9 +879,11 @@ function selectPlan(el) {
     if (splitBox) splitBox.classList.remove('show');
     const existingCustom = parseInt(document.getElementById('custom-amount').value, 10) || 0;
     fullPlanAmount = existingCustom;
-    currentAmount = existingCustom;
+    preDiscountAmount = existingCustom;
+    couponDiscount = computeDiscount(preDiscountAmount, activeCoupon);
+    currentAmount = Math.max(0, preDiscountAmount - couponDiscount);
     updateSummary(currentAmount, currentPlan);
-    updatePayButtonLabels(existingCustom);
+    updatePayButtonLabels(currentAmount);
   } else {
     customWrap.classList.remove('show');
     fullPlanAmount = parseInt(price, 10);
@@ -833,14 +895,20 @@ function updateCustomAmount() {
   clearPayStatus();
   const val = parseInt(document.getElementById('custom-amount').value, 10) || 0;
   fullPlanAmount = val;
-  currentAmount = val;
-  updateSummary(val, currentPlan);
-  updatePayButtonLabels(val);
+  preDiscountAmount = val;
+  couponDiscount = computeDiscount(preDiscountAmount, activeCoupon);
+  currentAmount = Math.max(0, preDiscountAmount - couponDiscount);
+  updateSummary(currentAmount, currentPlan);
+  updatePayButtonLabels(currentAmount);
 }
 
 function updateSummary(amount, plan) {
   document.getElementById('summary-plan').textContent = plan;
-  document.getElementById('summary-amount').textContent = amount > 0 ? '₹' + amount.toLocaleString('en-IN') : '—';
+  document.getElementById('summary-amount').textContent = preDiscountAmount > 0 ? '₹' + preDiscountAmount.toLocaleString('en-IN') : '—';
+  const discEl = document.getElementById('summary-discount');
+  const badgeEl = document.getElementById('summary-discount-badge');
+  if (discEl) discEl.textContent = couponDiscount > 0 ? ('-₹' + couponDiscount.toLocaleString('en-IN')) : '₹0';
+  if (badgeEl) badgeEl.textContent = (activeCoupon && couponDiscount > 0) ? activeCoupon : 'FREE CONSULT';
   document.getElementById('summary-total').textContent = amount > 0 ? '₹' + amount.toLocaleString('en-IN') : '—';
   document.getElementById('summary-includes').textContent = planIncludes[basePlanName] || planIncludes[plan] || ('Selected Scope: ' + plan);
   updateUpiDeepLink(amount, plan);
@@ -1069,7 +1137,8 @@ function trackDirectUpiClick() {
     email,
     note,
     product: currentPlan,
-    amount: currentAmount,
+    amount: preDiscountAmount,
+    coupon: activeCoupon,
   }).then((res) => {
     if (res && res.success && res.order_id) {
       startOrderAutoFetch(res.order_id, { name, phone, email, note, plan: currentPlan, amount: currentAmount });
@@ -1108,8 +1177,9 @@ async function initiatePayment(preferredChannel) {
 
   // Step 1: Create Razorpay Order via /api/create-order (with PHP fallback)
   const order = await postJsonWithFallback('api/create-order', 'assets/php/create-order.php', {
-    amount: currentAmount,
+    amount: preDiscountAmount,
     product: currentPlan,
+    coupon: activeCoupon,
     name,
     phone,
     email,
@@ -1294,7 +1364,8 @@ async function submitUpiPayment() {
       email,
       note,
       product: currentPlan,
-      amount: currentAmount,
+      amount: preDiscountAmount,
+      coupon: activeCoupon,
       utr: cleanUtr,
     });
     btn.disabled = false;
@@ -1368,18 +1439,48 @@ function copyLastOrderSummary() {
   }).catch(() => {});
 }
 
+function downloadPayReceiptPdf() {
+  if (window.SGDReceipts && lastCompletedOrderObj) {
+    window.SGDReceipts.printReceipt(lastCompletedOrderObj);
+  } else {
+    window.print();
+  }
+}
+
+function downloadPayReceiptTxt() {
+  if (window.SGDReceipts && lastCompletedOrderObj) {
+    window.SGDReceipts.downloadTextReceipt(lastCompletedOrderObj);
+  }
+}
+
 function onPaymentSuccess(info) {
   if (paymentCompleted) return;
   paymentCompleted = true;
   clearPendingOrderMeta();
   const paymentId = info.paymentId;
+  lastCompletedOrderObj = {
+    orderId: info.orderId || paymentId,
+    paymentId: paymentId,
+    product: currentPlan,
+    subtotal: preDiscountAmount,
+    discount: couponDiscount,
+    coupon: activeCoupon,
+    amount: currentAmount,
+    name: info.name || 'Customer',
+    phone: info.phone || '',
+    email: info.email || '',
+    note: info.note || '',
+    method: info.method || 'Online Payment',
+    statusText: info.statusText || 'Confirmed',
+    status: info.isUpi ? 'pending_verification' : 'paid',
+  };
   document.getElementById('payment-section').style.display = 'none';
   const successScreen = document.getElementById('success-screen');
   successScreen.classList.add('show');
 
   document.getElementById('success-title').textContent = info.isUpi ? 'UPI Payment Recorded!' : 'Payment Successful!';
   document.getElementById('payment-id-display').textContent = paymentId;
-  document.getElementById('receipt-plan').textContent = currentPlan;
+  document.getElementById('receipt-plan').textContent = currentPlan + (activeCoupon && couponDiscount > 0 ? ` (${activeCoupon} -₹${couponDiscount})` : '');
   document.getElementById('receipt-amount').textContent = '₹' + currentAmount.toLocaleString('en-IN');
   document.getElementById('receipt-client').textContent = `${info.name || 'Customer'} (${info.phone || '—'})`;
   document.getElementById('receipt-method').textContent = info.method || 'Online Payment';
@@ -1473,11 +1574,23 @@ window.addEventListener('DOMContentLoaded', function() {
   const qPhone = (params.get('phone') || '').trim();
   const qEmail = (params.get('email') || '').trim();
   const qNote  = (params.get('note') || '').trim();
+  const qCoupon = (params.get('coupon') || localStorage.getItem('sgd_coupon_v1') || '').trim().toUpperCase();
 
   if (qName) document.getElementById('pay-name').value = qName;
   if (qPhone) document.getElementById('pay-phone').value = qPhone;
   if (qEmail) document.getElementById('pay-email').value = qEmail;
   if (qNote) document.getElementById('pay-note').value = qNote;
+  if (qCoupon && PAY_COUPONS[qCoupon]) {
+    activeCoupon = qCoupon;
+    const cIn = document.getElementById('pay-coupon-input');
+    const cMsg = document.getElementById('pay-coupon-msg');
+    if (cIn) cIn.value = qCoupon;
+    if (cMsg) {
+      cMsg.textContent = `✅ ${qCoupon} applied (${PAY_COUPONS[qCoupon]}% Instant Discount)`;
+      cMsg.style.color = '#10B981';
+      cMsg.style.display = 'block';
+    }
+  }
 
   if (modeParam === 'advance') {
     paymentMode = 'advance';
