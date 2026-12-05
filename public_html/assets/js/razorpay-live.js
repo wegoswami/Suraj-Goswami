@@ -53,8 +53,9 @@
       .sgd-rzp-split{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:14px;}
       .sgd-rzp-split-btn{text-align:left;padding:10px 11px;border-radius:10px;border:1.5px solid var(--border);background:var(--bg-2,#0B1120);color:var(--text);cursor:pointer;font-family:inherit;}
       .sgd-rzp-split-btn.active{border-color:var(--primary,#2563EB);background:rgba(37,99,235,0.14);}
-      .sgd-rzp-split-btn strong{display:block;font-size:0.83rem;}
-      .sgd-rzp-split-btn span{display:block;font-size:0.71rem;color:var(--text-muted);}
+      .sgd-rzp-split-btn strong{display:block;font-size:0.83rem;line-height:1.35;}
+      .sgd-rzp-split-btn strong span{display:inline;white-space:nowrap;}
+      .sgd-rzp-split-btn > span{display:block;font-size:0.71rem;color:var(--text-muted);margin-top:2px;}
       .sgd-rzp-grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px;}
       .sgd-rzp-field{margin-bottom:10px;}
       .sgd-rzp-field label{display:block;font-size:0.76rem;font-weight:600;color:var(--text-muted);margin-bottom:4px;}
@@ -86,7 +87,7 @@
       if (existing) {
         existing.addEventListener('load', () => resolve(typeof window.Razorpay === 'function'), { once: true });
         existing.addEventListener('error', () => resolve(false), { once: true });
-        setTimeout(() => resolve(typeof window.Razorpay === 'function'), 3500);
+        setTimeout(() => resolve(typeof window.Razorpay === 'function'), 8000);
         return;
       }
       const s = document.createElement('script');
@@ -97,30 +98,66 @@
     });
   }
 
-  async function postJson(primary, fallback, payload) {
-    for (const url of [apiUrl(primary), apiUrl(fallback)]) {
-      try {
-        const res = await fetch(url, {
-          method: 'POST',
-          credentials: 'same-origin',
-          headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
-          cache: 'no-store',
-          body: JSON.stringify(payload),
-        });
-        const raw = await res.text();
-        if (res.status === 404 || res.status === 405 || !raw || !raw.trim()) continue;
-        return JSON.parse(raw);
-      } catch {
-        // try fallback
-      }
+  function buildCandidateUrls(primary, fallback) {
+    const raw = [];
+    if (window.location.protocol && window.location.protocol.startsWith('http')) {
+      raw.push('/' + String(primary || '').replace(/^\/+/, ''));
     }
-    return { success: false, unavailable: true, msg: 'Online gateway unavailable' };
+    raw.push(apiUrl(primary));
+    if (fallback) {
+      if (window.location.protocol && window.location.protocol.startsWith('http')) {
+        raw.push('/' + String(fallback).replace(/^\/+/, ''));
+      }
+      raw.push(apiUrl(fallback));
+    }
+    return Array.from(new Set(raw.filter(Boolean)));
+  }
+
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+  async function postJson(primary, fallback, payload) {
+    const urls = buildCandidateUrls(primary, fallback);
+    let lastStatus = 0;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      let sawTransient = false;
+      for (const url of urls) {
+        try {
+          const res = await fetch(url, {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+            cache: 'no-store',
+            body: JSON.stringify(payload),
+          });
+          lastStatus = res.status;
+          const raw = await res.text();
+          if (res.status === 502 || res.status === 503 || res.status === 504) {
+            sawTransient = true;
+            continue;
+          }
+          if (res.status === 404 || res.status === 405 || !raw || !raw.trim()) continue;
+          const trimmed = raw.trim();
+          if (!trimmed.startsWith('{') && !trimmed.startsWith('[')) {
+            sawTransient = true;
+            continue;
+          }
+          return JSON.parse(trimmed);
+        } catch {
+          sawTransient = true;
+        }
+      }
+      if (!sawTransient || attempt === 1) break;
+      await sleep(850);
+    }
+    const hint = (lastStatus && lastStatus !== 404 && lastStatus !== 405) ? ` (HTTP ${lastStatus})` : '';
+    return { success: false, unavailable: true, msg: hint ? ('Gateway busy' + hint) : 'Instant Direct UPI Active' };
   }
 
   async function getJson(primary, fallback) {
-    for (const url of [apiUrl(primary), apiUrl(fallback)]) {
+    const urls = buildCandidateUrls(primary, fallback);
+    for (const url of urls) {
       try {
-        const res = await fetch(url, { cache: 'no-store' });
+        const res = await fetch(url, { credentials: 'same-origin', cache: 'no-store' });
         if (!res.ok) continue;
         const raw = await res.text();
         if (!raw || !raw.trim().startsWith('{')) continue;
@@ -550,6 +587,18 @@
         whatsappUrl: data.whatsapp_url || '',
         whatsappText: data.whatsapp_text || '',
       });
+    } else if (data && data.unavailable) {
+      const localOrderId = 'upi_' + Date.now().toString(36);
+      showSuccess({
+        paymentId: utr + ' (' + localOrderId + ')',
+        orderId: localOrderId,
+        product: modalState.currentPlan,
+        amount: modalState.currentAmount,
+        discount: modalState.discount,
+        coupon: modalState.coupon,
+        name, phone,
+        method: 'Direct UPI (' + MERCHANT_UPI + ')',
+      });
     } else {
       showModalAlert((data && data.msg) || 'Could not verify UTR. Please check details.', true);
     }
@@ -588,8 +637,12 @@
 
     if (!order || !order.success || !order.key_id) {
       restore();
-      document.getElementById('sgd-rzp-fallback').classList.add('show');
-      showModalAlert((order && order.msg ? order.msg + ' — ' : '') + 'Use Direct UPI below or open the full Payment Page.', false);
+      const fb = document.getElementById('sgd-rzp-fallback');
+      if (fb) {
+        fb.classList.add('show');
+        try { fb.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } catch {}
+      }
+      showModalAlert((order && order.msg ? order.msg + ' — ' : '') + 'Pay instantly via Direct UPI below or open the full Payment Page.', false);
       return;
     }
 

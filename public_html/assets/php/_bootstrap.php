@@ -1,5 +1,7 @@
 <?php
 declare(strict_types=1);
+error_reporting(0);
+@ini_set('display_errors', '0');
 
 define('SGD_UPI_ID', 'suraj1461997-3@okhdfcbank');
 define('SGD_MERCHANT_NAME', 'Suraj Goswami Digital');

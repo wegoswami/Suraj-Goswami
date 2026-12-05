@@ -286,8 +286,9 @@
       background: rgba(37,99,235,0.1);
       box-shadow: 0 0 0 1px var(--primary);
     }
-    .pay-split-btn strong { display: block; font-size: 0.85rem; }
-    .pay-split-btn span { display: block; font-size: 0.74rem; color: var(--text-muted); margin-top: 2px; }
+    .pay-split-btn strong { display: block; font-size: 0.85rem; line-height: 1.35; }
+    .pay-split-btn strong span { display: inline; white-space: nowrap; }
+    .pay-split-btn > span { display: block; font-size: 0.74rem; color: var(--text-muted); margin-top: 2px; }
     .wa-dispatch-banner {
       max-width: 520px;
       margin: 0 auto 18px;
@@ -953,7 +954,7 @@ function ensureRazorpaySdk() {
     if (existing) {
       existing.addEventListener('load', () => resolve(typeof window.Razorpay === 'function'), { once: true });
       existing.addEventListener('error', () => resolve(false), { once: true });
-      setTimeout(() => resolve(typeof window.Razorpay === 'function'), 3500);
+      setTimeout(() => resolve(typeof window.Razorpay === 'function'), 8000);
       return;
     }
     const s = document.createElement('script');
@@ -965,38 +966,58 @@ function ensureRazorpaySdk() {
 }
 
 async function postJsonWithFallback(primaryUrl, fallbackUrl, payload) {
-  const urls = [primaryUrl, fallbackUrl].filter(Boolean);
+  const rawList = [];
+  for (const u of [primaryUrl, fallbackUrl]) {
+    if (!u) continue;
+    if (window.location.protocol && window.location.protocol.startsWith('http')) {
+      rawList.push('/' + String(u).replace(/^\/+/, ''));
+    }
+    rawList.push(u);
+  }
+  const urls = Array.from(new Set(rawList));
   let lastErr = '';
   let allUnavailable = true;
-  for (const url of urls) {
-    try {
-      const res = await fetch(url, {
-        method: 'POST',
-        credentials: 'same-origin',
-        headers: {
-          'Content-Type': 'application/json',
-          'Accept': 'application/json',
-        },
-        cache: 'no-store',
-        body: JSON.stringify(payload),
-      });
-      const raw = await res.text();
-      if (res.status === 404 || res.status === 405 || !raw || !raw.trim()) {
-        lastErr = `Endpoint unavailable (HTTP ${res.status})`;
-        continue;
-      }
-      let parsed;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    let sawTransient = false;
+    for (const url of urls) {
       try {
-        parsed = JSON.parse(raw);
-      } catch {
-        lastErr = `Invalid server response (HTTP ${res.status})`;
-        continue;
+        const res = await fetch(url, {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: {
+            'Content-Type': 'application/json',
+            'Accept': 'application/json',
+          },
+          cache: 'no-store',
+          body: JSON.stringify(payload),
+        });
+        const raw = await res.text();
+        if (res.status === 502 || res.status === 503 || res.status === 504) {
+          lastErr = `Gateway waking up (HTTP ${res.status})`;
+          sawTransient = true;
+          continue;
+        }
+        if (res.status === 404 || res.status === 405 || !raw || !raw.trim()) {
+          lastErr = `Endpoint unavailable (HTTP ${res.status})`;
+          continue;
+        }
+        let parsed;
+        try {
+          parsed = JSON.parse(raw);
+        } catch {
+          lastErr = `Invalid server response (HTTP ${res.status})`;
+          sawTransient = true;
+          continue;
+        }
+        allUnavailable = false;
+        return parsed;
+      } catch (err) {
+        lastErr = err && err.message ? err.message : 'Network error';
+        sawTransient = true;
       }
-      allUnavailable = false;
-      return parsed;
-    } catch (err) {
-      lastErr = err && err.message ? err.message : 'Network error';
     }
+    if (!sawTransient || attempt === 1) break;
+    await new Promise((r) => setTimeout(r, 850));
   }
   return { success: false, unavailable: allUnavailable, msg: lastErr || 'Online gateway unavailable.' };
 }
