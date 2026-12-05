@@ -4,6 +4,7 @@ import QRCode from 'qrcode';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { Readable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -155,6 +156,11 @@ if (!ordersStore || typeof ordersStore !== 'object' || Array.isArray(ordersStore
 let tokensStore = loadJsonStore('downloads-tokens.json', {});
 if (!tokensStore || typeof tokensStore !== 'object' || Array.isArray(tokensStore)) {
   tokensStore = {};
+}
+
+let licensesStore = loadJsonStore('licenses.json', {});
+if (!licensesStore || typeof licensesStore !== 'object' || Array.isArray(licensesStore)) {
+  licensesStore = {};
 }
 
 let adminAuthStore = loadJsonStore('admin-auth.json', {});
@@ -442,6 +448,7 @@ function buildOrderWhatsAppText(orderId, order) {
     `Order ID: ${orderId}`,
     `Ref / Pay ID: ${ref}`,
     `Service: ${o.product || 'Website / Service'}`,
+    o.license_key ? `Pro License Key: ${o.license_key} (${o.license_plan === 'premium_monthly' ? 'Monthly' : 'Yearly'})` : '',
     o.coupon && Number(o.discount) > 0 ? `Coupon (${o.coupon}): -Rs. ${Number(o.discount).toLocaleString('en-IN')}` : '',
     `Amount: Rs. ${amt.toLocaleString('en-IN')}`,
     `Method: ${methodLabel}`,
@@ -662,8 +669,11 @@ function resolveOrderPricing(rawAmount, rawProduct, rawCoupon, rawItems) {
       const name = sanitizeInput(it?.name || 'Service Package').slice(0, 100);
       const qty = Math.max(1, Math.min(20, parseInt(it?.qty, 10) || 1));
       let price = Math.max(0, Math.round(Number(it?.price) || 0));
-      if (name.toLowerCase().includes('surajrank pro')) {
+      const lowerName = name.toLowerCase();
+      if (lowerName.includes('surajrank pro')) {
         price = 1999;
+      } else if (lowerName.includes('hybrid anime') || lowerName.includes('anime buddy')) {
+        price = lowerName.includes('monthly') ? 149 : lowerName.includes('yearly') ? 999 : price;
       }
       return { name, qty, price };
     }).filter((it) => it.price > 0);
@@ -673,8 +683,12 @@ function resolveOrderPricing(rawAmount, rawProduct, rawCoupon, rawItems) {
     ? items.reduce((sum, it) => sum + (it.price * it.qty), 0)
     : Math.round(parseFloat(rawAmount || 0));
 
-  if (items.length === 0 && product.toLowerCase().includes('surajrank pro')) {
+  const lowerProd = product.toLowerCase();
+  if (items.length === 0 && lowerProd.includes('surajrank pro')) {
     subtotal = 1999;
+  } else if (items.length === 0 && (lowerProd.includes('hybrid anime') || lowerProd.includes('anime buddy'))) {
+    if (lowerProd.includes('monthly')) subtotal = 149;
+    else if (lowerProd.includes('yearly')) subtotal = 999;
   }
 
   let discount = 0;
@@ -819,6 +833,47 @@ function finalizePaidOrder(orderId, paymentId, extraMeta = {}) {
     }
   }
 
+  const licHaystack = [
+    String(savedOrder.product || ''),
+    ...(Array.isArray(savedOrder.items) ? savedOrder.items.map((i) => String(i?.name || '')) : []),
+  ]
+    .join(' ')
+    .toLowerCase();
+  if (/hybrid\s*anime|anime\s*buddy|pro\s*key|software\s*license/.test(licHaystack)) {
+    if (!savedOrder.license_key) {
+      const isMonthly = licHaystack.includes('monthly');
+      const licensePlan = isMonthly ? 'premium_monthly' : 'premium_yearly';
+      const days = isMonthly ? 30 : 365;
+      const digest = crypto
+        .createHmac('sha256', RAZORPAY_KEY_SECRET || SESSION_SECRET || 'sgd-pro-license-v1')
+        .update(`evlic|${orderId}|${resolvedPayId}|${licensePlan}`)
+        .digest();
+      const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+      const pickChars = (offset, count) => {
+        let out = '';
+        for (let i = 0; i < count; i++) out += alphabet[digest[offset + i] % alphabet.length];
+        return out;
+      };
+      const key = `EV-${pickChars(0, 4)}-${pickChars(4, 4)}-${pickChars(8, 4)}-${isMonthly ? 'M' : 'Y'}${pickChars(12, 3)}`;
+      const expiresAt = new Date(Date.now() + days * 24 * 3600 * 1000).toISOString();
+      savedOrder.license_key = key;
+      savedOrder.license_plan = licensePlan;
+      savedOrder.license_expires_at = expiresAt;
+      licensesStore[key] = {
+        key,
+        plan: licensePlan,
+        tier: 'premium',
+        order_id: orderId,
+        product: savedOrder.product,
+        expires_at: expiresAt,
+        customer_name: savedOrder.customer?.name || 'Customer',
+        status: 'active',
+        created_at: nowStr,
+      };
+      saveJsonStore('licenses.json', licensesStore);
+    }
+  }
+
   const alreadyInLeads = leadsStore.some((l) =>
     String(l.mg || '').includes(orderId) || (resolvedPayId && String(l.mg || '').includes(resolvedPayId))
   );
@@ -921,6 +976,9 @@ app.post(['/api/verify-payment', '/assets/php/verify-payment.php'], (req, res) =
     amount: savedOrder.amount || 0,
     product: savedOrder.product || 'Razorpay Payment',
     download_token: savedOrder.download_token || null,
+    license_key: savedOrder.license_key || null,
+    license_plan: savedOrder.license_plan || null,
+    license_expires_at: savedOrder.license_expires_at || null,
     whatsapp_url: buildOrderWhatsAppUrl(orderId, savedOrder),
     whatsapp_text: buildOrderWhatsAppText(orderId, savedOrder),
   });
@@ -976,6 +1034,9 @@ app.get(['/api/order-status', '/assets/php/order-status.php'], async (req, res) 
     method: order.method || 'razorpay',
     customer: order.customer || {},
     download_token: order.download_token || null,
+    license_key: order.license_key || null,
+    license_plan: order.license_plan || null,
+    license_expires_at: order.license_expires_at || null,
     whatsapp_url: buildOrderWhatsAppUrl(orderId, order),
     whatsapp_text: buildOrderWhatsAppText(orderId, order),
     verified_at: order.verified_at || '',
@@ -1058,6 +1119,9 @@ app.get(['/api/order-lookup', '/assets/php/order-lookup.php'], async (req, res) 
     created: o.created || '',
     verified_at: o.verified_at || '',
     download_token: o.download_token || null,
+    license_key: o.license_key || null,
+    license_plan: o.license_plan || null,
+    license_expires_at: o.license_expires_at || null,
     whatsapp_url: buildOrderWhatsAppUrl(id, o),
     whatsapp_text: buildOrderWhatsAppText(id, o),
   }));
@@ -1329,6 +1393,47 @@ app.post('/api/admin/orders', requireAdminAuth, (req, res) => {
   return res.status(400).json({ success: false, msg: 'Unknown action' });
 });
 
+// GET/POST /api/verify-license (and /v1/license/verify compatibility for Desktop & Android apps)
+app.options(['/api/verify-license', '/v1/license/verify'], (_req, res) => {
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+  return res.sendStatus(204);
+});
+app.all(['/api/verify-license', '/v1/license/verify'], (req, res) => {
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Cache-Control', 'no-store');
+  const rawKey = req.method === 'GET' ? req.query?.key : req.body?.key;
+  const key = String(rawKey || '').trim().toUpperCase();
+  if (!/^EV-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(key)) {
+    return res.status(400).json({ valid: false, reason: 'invalid_format', msg: 'Enter valid key in EV-XXXX-XXXX-XXXX-XXXX format.' });
+  }
+  const rec = licensesStore[key] || null;
+  if (rec && rec.status === 'active') {
+    const expMs = rec.expires_at ? Date.parse(rec.expires_at) : 0;
+    if (expMs && expMs < Date.now()) {
+      return res.json({ valid: false, key, reason: 'expired', plan: rec.plan, expires_at: rec.expires_at, msg: 'This Pro License Key has expired.' });
+    }
+    return res.json({
+      valid: true,
+      key: rec.key,
+      tier: 'premium',
+      plan: rec.plan || 'premium_yearly',
+      product: rec.product || 'Pro Software License',
+      order_id: rec.order_id || '',
+      expires: expMs || 0,
+      expires_at: rec.expires_at || null,
+      quota: { chat: 120, agent: 60, news: 30, tts: 60 },
+    });
+  }
+  return res.json({
+    valid: false,
+    key,
+    reason: 'unknown_key',
+    msg: 'License key not found in active orders. Buy or check your Order ID on Track Order.',
+  });
+});
+
 // GET /api/download-theme (and legacy /assets/php/download-theme.php)
 app.get(['/api/download-theme', '/assets/php/download-theme.php'], (req, res) => {
   const token = String(req.query?.token || '').trim();
@@ -1372,6 +1477,102 @@ app.get(['/api/download-theme', '/assets/php/download-theme.php'], (req, res) =>
   res.setHeader('Content-Disposition', 'attachment; filename="SurajRank-Pro.zip"');
   res.setHeader('Cache-Control', 'no-cache, must-revalidate');
   return res.sendFile(DOWNLOAD_ZIP_PATH);
+});
+
+const SOFTWARE_CATALOG = {
+  'hybrid-anime-pc-exe': {
+    owner: 'wegoswami',
+    repo: 'anime-ai-pc',
+    tag: 'v3.25.0',
+    filename: 'HybridAnimeAI-Setup-3.25.0.exe',
+    ext: '.exe',
+    mime: 'application/vnd.microsoft.portable-executable',
+  },
+  'hybrid-anime-pc-zip': {
+    owner: 'wegoswami',
+    repo: 'anime-ai-pc',
+    tag: 'v3.25.0',
+    filename: 'HybridAnimeAI-3.25.0.zip',
+    ext: '.zip',
+    mime: 'application/zip',
+  },
+  'anime-buddy-apk': {
+    owner: 'wegoswami',
+    repo: 'anime-ai-android',
+    tag: 'v4.22.0',
+    filename: 'AnimeBuddy-4.22.0.apk',
+    ext: '.apk',
+    mime: 'application/vnd.android.package-archive',
+  },
+};
+
+app.get('/api/download-software', async (req, res) => {
+  const appKey = String(req.query?.app || '').trim().toLowerCase();
+  const spec = SOFTWARE_CATALOG[appKey];
+  if (!spec) {
+    return res.status(400).type('text/plain').send('Invalid software package requested.');
+  }
+  const token = String(process.env.GITHUB_TOKEN || '').trim();
+  if (!token) {
+    return res
+      .status(503)
+      .type('text/plain')
+      .send('Server download token (GITHUB_TOKEN) is not configured yet. Contact WhatsApp: https://wa.me/917289056643');
+  }
+  const ghHeaders = {
+    Authorization: `Bearer ${token}`,
+    Accept: 'application/vnd.github+json',
+    'User-Agent': 'SurajGoswamiDigital/1.0',
+    'X-GitHub-Api-Version': '2022-11-28',
+  };
+  try {
+    let asset = null;
+    for (const apiUrl of [
+      `https://api.github.com/repos/${spec.owner}/${spec.repo}/releases/tags/${spec.tag}`,
+      `https://api.github.com/repos/${spec.owner}/${spec.repo}/releases/latest`,
+    ]) {
+      const relRes = await fetch(apiUrl, { headers: ghHeaders });
+      if (!relRes.ok) continue;
+      const rel = await relRes.json().catch(() => null);
+      const assets = Array.isArray(rel?.assets) ? rel.assets : [];
+      asset =
+        assets.find((a) => a && a.name === spec.filename) ||
+        assets.find((a) => a && typeof a.name === 'string' && a.name.toLowerCase().endsWith(spec.ext)) ||
+        null;
+      if (asset) break;
+    }
+    if (!asset || !asset.url) {
+      return res.status(404).type('text/plain').send('Software build not found in release assets.');
+    }
+    const assetApiRes = await fetch(asset.url, {
+      method: 'GET',
+      headers: { ...ghHeaders, Accept: 'application/octet-stream' },
+      redirect: 'manual',
+    });
+    let upstreamRes = assetApiRes;
+    const location = assetApiRes.headers.get('location');
+    if (assetApiRes.status >= 300 && assetApiRes.status < 400 && location) {
+      upstreamRes = await fetch(location, {
+        method: req.method === 'HEAD' ? 'HEAD' : 'GET',
+        headers: { 'User-Agent': 'SurajGoswamiDigital/1.0' },
+      });
+    }
+    if (!upstreamRes.ok || !upstreamRes.body) {
+      return res.status(502).type('text/plain').send(`Download temporarily unavailable (HTTP ${upstreamRes.status}).`);
+    }
+    const downloadName = asset.name || spec.filename;
+    res.setHeader('Content-Type', spec.mime || 'application/octet-stream');
+    res.setHeader('Content-Disposition', `attachment; filename="${downloadName}"`);
+    res.setHeader('Cache-Control', 'private, no-store');
+    const len = upstreamRes.headers.get('content-length') || (asset.size ? String(asset.size) : '');
+    if (len) res.setHeader('Content-Length', len);
+    if (req.method === 'HEAD') return res.status(200).end();
+    Readable.fromWeb(upstreamRes.body).pipe(res);
+  } catch {
+    if (!res.headersSent) {
+      res.status(502).type('text/plain').send('Could not fetch release build.');
+    }
+  }
 });
 
 // POST /api/publish-post (and legacy /assets/php/publish.php, Admin authenticated)

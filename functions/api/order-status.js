@@ -5,6 +5,7 @@ import {
   fetchRazorpayOrderPayment,
   formatDateTime,
   issueDownloadToken,
+  issueProLicenseKey,
   jsonResponse,
   kvGetOrder,
   kvPutOrder,
@@ -49,6 +50,9 @@ export async function onRequestGet({ request, env, waitUntil }) {
       const amtInr = paidItem.amount ? Math.round(Number(paidItem.amount) / 100) : 0;
       const keySecret = String(env?.RAZORPAY_KEY_SECRET || '').trim();
       const dlToken = await issueDownloadToken(keySecret, orderId, paidItem.id, order.product);
+      const licInfo = order.license_key
+        ? null
+        : await issueProLicenseKey(keySecret, orderId, paidItem.id, order.product, order.items);
 
       order = {
         ...order,
@@ -60,6 +64,9 @@ export async function onRequestGet({ request, env, waitUntil }) {
         utr: utr || order.utr || '',
         verified_at: order.verified_at || formatDateTime(),
         download_token: order.download_token || dlToken,
+        license_key: order.license_key || licInfo?.license_key || null,
+        license_plan: order.license_plan || licInfo?.license_plan || null,
+        license_expires_at: order.license_expires_at || licInfo?.license_expires_at || null,
       };
       if (!order.owner_notified) {
         order.owner_notified = true;
@@ -96,6 +103,9 @@ export async function onRequestGet({ request, env, waitUntil }) {
     method: order.method || 'razorpay',
     customer: order.customer || {},
     download_token: order.download_token || null,
+    license_key: order.license_key || null,
+    license_plan: order.license_plan || null,
+    license_expires_at: order.license_expires_at || null,
     whatsapp_url: buildOrderWhatsAppUrl(orderId, order),
     whatsapp_text: buildOrderWhatsAppText(orderId, order),
     verified_at: order.verified_at || '',

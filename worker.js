@@ -14,6 +14,8 @@ import { onRequestGet as downloadThemeGet } from './functions/api/download-theme
 import { onRequestPost as razorpayWebhookPost } from './functions/api/razorpay-webhook.js';
 import { onRequestOptions as contactOptions, onRequestPost as contactPost } from './functions/api/contact.js';
 import { onRequestOptions as saveLeadOptions, onRequestPost as saveLeadPost } from './functions/api/save-lead.js';
+import { onRequestOptions as verifyLicOptions, onRequestGet as verifyLicGet, onRequestPost as verifyLicPost } from './functions/api/verify-license.js';
+import { onRequestGet as downloadSoftwareGet } from './functions/api/download-software.js';
 
 const REDIRECTS = {
   '/web-development': '/blogs/web-development-services-complete-guide-for-modern-businesses.html',
@@ -60,6 +62,9 @@ export default {
     if (pathname === '/api/download-theme' && method === 'GET') {
       return downloadThemeGet(fnCtx);
     }
+    if (pathname === '/api/download-software' && (method === 'GET' || method === 'HEAD')) {
+      return downloadSoftwareGet(fnCtx);
+    }
     if (pathname === '/api/razorpay-webhook' && method === 'POST') {
       return razorpayWebhookPost(fnCtx);
     }
@@ -70,6 +75,11 @@ export default {
     if (pathname === '/api/save-lead' || pathname === '/assets/php/save-lead.php') {
       if (method === 'OPTIONS') return saveLeadOptions(fnCtx);
       if (method === 'POST') return saveLeadPost(fnCtx);
+    }
+    if (pathname === '/api/verify-license' || pathname === '/v1/license/verify') {
+      if (method === 'OPTIONS') return verifyLicOptions(fnCtx);
+      if (method === 'GET') return verifyLicGet(fnCtx);
+      if (method === 'POST') return verifyLicPost(fnCtx);
     }
 
     // ─── Block direct static access to raw PHP/config files ──

@@ -5,6 +5,7 @@ import {
   formatDateTime,
   hmacSha256Hex,
   issueDownloadToken,
+  issueProLicenseKey,
   jsonResponse,
   kvGetOrder,
   kvPutOrder,
@@ -62,6 +63,9 @@ export async function onRequestPost({ request, env, waitUntil }) {
   }
 
   const downloadToken = await issueDownloadToken(keySecret, orderId, paymentId, existing.product);
+  const licInfo = existing.license_key
+    ? null
+    : await issueProLicenseKey(keySecret, orderId, paymentId, existing.product, existing.items);
   const savedOrder = {
     ...existing,
     status: 'paid',
@@ -69,6 +73,9 @@ export async function onRequestPost({ request, env, waitUntil }) {
     payment_method: existing.payment_method || 'razorpay',
     verified_at: existing.verified_at || formatDateTime(),
     download_token: existing.download_token || downloadToken,
+    license_key: existing.license_key || licInfo?.license_key || null,
+    license_plan: existing.license_plan || licInfo?.license_plan || null,
+    license_expires_at: existing.license_expires_at || licInfo?.license_expires_at || null,
   };
 
   await kvPutOrder(env, orderId, savedOrder);
@@ -90,6 +97,9 @@ export async function onRequestPost({ request, env, waitUntil }) {
     amount: savedOrder.amount || 0,
     product: savedOrder.product || 'Razorpay Payment',
     download_token: savedOrder.download_token || null,
+    license_key: savedOrder.license_key || null,
+    license_plan: savedOrder.license_plan || null,
+    license_expires_at: savedOrder.license_expires_at || null,
     whatsapp_url: buildOrderWhatsAppUrl(orderId, savedOrder),
     whatsapp_text: buildOrderWhatsAppText(orderId, savedOrder),
   });

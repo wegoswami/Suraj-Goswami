@@ -5,6 +5,7 @@ import {
   fetchRazorpayOrderPayment,
   formatDateTime,
   issueDownloadToken,
+  issueProLicenseKey,
   jsonResponse,
   kvGetOrder,
   kvGetOrdersByPhone,
@@ -48,6 +49,9 @@ export async function onRequestGet({ request, env }) {
         }
         const acq = paidItem.acquirer_data || {};
         const keySecret = String(env?.RAZORPAY_KEY_SECRET || '').trim();
+        const licInfo = ord.license_key
+          ? null
+          : await issueProLicenseKey(keySecret, q, paidItem.id, ord.product, ord.items);
         ord = {
           ...ord,
           status: 'paid',
@@ -58,6 +62,9 @@ export async function onRequestGet({ request, env }) {
           amount: Number(ord.amount) > 0 ? Number(ord.amount) : (paidItem.amount ? Math.round(Number(paidItem.amount) / 100) : 0),
           verified_at: ord.verified_at || formatDateTime(),
           download_token: ord.download_token || (await issueDownloadToken(keySecret, q, paidItem.id, ord.product)),
+          license_key: ord.license_key || licInfo?.license_key || null,
+          license_plan: ord.license_plan || licInfo?.license_plan || null,
+          license_expires_at: ord.license_expires_at || licInfo?.license_expires_at || null,
         };
         await kvPutOrder(env, q, ord);
       }
@@ -97,6 +104,9 @@ export async function onRequestGet({ request, env }) {
     created: o.created || '',
     verified_at: o.verified_at || '',
     download_token: o.download_token || null,
+    license_key: o.license_key || null,
+    license_plan: o.license_plan || null,
+    license_expires_at: o.license_expires_at || null,
     whatsapp_url: buildOrderWhatsAppUrl(id, o),
     whatsapp_text: buildOrderWhatsAppText(id, o),
   }));

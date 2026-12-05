@@ -67,6 +67,9 @@ export async function onRequestPost({ request, env, waitUntil }) {
         status: existingOrder.status || 'pending_verification',
         created: existingOrder.created,
         download_token: existingOrder.download_token || null,
+        license_key: existingOrder.license_key || null,
+        license_plan: existingOrder.license_plan || null,
+        license_expires_at: existingOrder.license_expires_at || null,
         whatsapp_url: buildOrderWhatsAppUrl(existingOrderId, existingOrder),
         whatsapp_text: buildOrderWhatsAppText(existingOrderId, existingOrder),
       });

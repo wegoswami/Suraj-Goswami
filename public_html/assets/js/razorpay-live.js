@@ -201,6 +201,10 @@
               <option value="5999|SEO Starter (1 Month)">SEO Starter (1 Month) — ₹5,999</option>
               <option value="4999|Ready-Made Website">24h Ready-Made Website — ₹4,999</option>
               <option value="1999|SurajRank Pro WordPress Theme">SurajRank Pro Theme — ₹1,999</option>
+              <option value="149|Hybrid Anime AI (PC) — Monthly Pro Key">Hybrid Anime AI (PC) Monthly Key — ₹149/mo</option>
+              <option value="999|Hybrid Anime AI (PC) — Yearly Pro Key">Hybrid Anime AI (PC) Yearly Key — ₹999/yr</option>
+              <option value="149|Anime Buddy (Android) — Monthly Pro Key">Anime Buddy (Android) Monthly Key — ₹149/mo</option>
+              <option value="999|Anime Buddy (Android) — Yearly Pro Key">Anime Buddy (Android) Yearly Key — ₹999/yr</option>
             </select>
           </div>
 
@@ -290,6 +294,14 @@
             <div style="display:flex;justify-content:space-between;padding:5px 0;border-bottom:1px solid var(--border);"><span style="color:var(--text-muted);">Service</span><strong id="sgd-rzp-succ-plan">—</strong></div>
             <div style="display:flex;justify-content:space-between;padding:5px 0;"><span style="color:var(--text-muted);">Amount Paid</span><strong id="sgd-rzp-succ-amt" style="color:#10B981;">—</strong></div>
           </div>
+          <div id="sgd-rzp-lic-box" style="display:none;text-align:left;background:rgba(16,185,129,0.09);border:1px solid rgba(16,185,129,0.4);border-radius:10px;padding:12px 14px;margin-bottom:12px;">
+            <div style="font-size:0.74rem;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;color:#10B981;margin-bottom:6px;">🔑 Your Pro License Key (PC &amp; Android)</div>
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <code id="sgd-rzp-lic-key" style="flex:1;min-width:170px;font-family:var(--font-mono,monospace);font-size:0.95rem;font-weight:800;color:var(--text);background:var(--surface);padding:8px 10px;border-radius:7px;border:1px solid var(--border);letter-spacing:0.04em;">EV-XXXX-XXXX-XXXX-XXXX</code>
+              <button type="button" id="sgd-rzp-lic-copy" class="btn btn-sm btn-primary" style="white-space:nowrap;">📋 Copy Key</button>
+            </div>
+            <div style="font-size:0.75rem;color:var(--text-muted);margin-top:6px;">App ke <strong>⚙ Settings → Pro Key</strong> mein paste karein aur Premium Cloud AI, Vision &amp; Voice unlock karein.</div>
+          </div>
           <a id="sgd-rzp-dl-btn" href="#" class="btn btn-primary" style="display:none;width:100%;justify-content:center;margin-bottom:10px;" target="_blank">⬇️ Download SurajRank Pro (ZIP)</a>
           <a id="sgd-rzp-wa-btn" href="https://wa.me/${OWNER_PHONE}" target="_blank" rel="noopener noreferrer" class="btn btn-wa" style="width:100%;justify-content:center;margin-bottom:10px;">📲 Send Order to Suraj on WhatsApp</a>
           <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
@@ -351,6 +363,17 @@
     document.getElementById('sgd-rzp-txt-btn').addEventListener('click', () => {
       if (window.SGDReceipts && lastSuccessOrder) window.SGDReceipts.downloadTextReceipt(lastSuccessOrder);
     });
+    document.getElementById('sgd-rzp-lic-copy').addEventListener('click', () => {
+      const k = document.getElementById('sgd-rzp-lic-key')?.textContent.trim();
+      const b = document.getElementById('sgd-rzp-lic-copy');
+      if (!k) return;
+      navigator.clipboard.writeText(k).then(() => {
+        if (b) {
+          b.textContent = '✅ Copied!';
+          setTimeout(() => { b.textContent = '📋 Copy Key'; }, 2200);
+        }
+      }).catch(() => {});
+    });
   }
 
   function showModalAlert(msg, isError) {
@@ -370,7 +393,8 @@
 
   function syncModalUI() {
     const isBundle = Array.isArray(modalState.items) && modalState.items.length > 0;
-    const isDigital = modalState.basePlan.toLowerCase().includes('surajrank');
+    const lp = modalState.basePlan.toLowerCase();
+    const isDigital = lp.includes('surajrank') || lp.includes('hybrid anime') || lp.includes('anime buddy') || lp.includes('pro key');
     const eligible = !isBundle && !isDigital && modalState.baseAmount >= 3000;
     if (!eligible) modalState.mode = 'full';
 
@@ -457,11 +481,26 @@
     document.getElementById('sgd-rzp-succ-amt').textContent = '₹' + Number(info.amount || modalState.currentAmount).toLocaleString('en-IN');
 
     const dlBtn = document.getElementById('sgd-rzp-dl-btn');
+    const licBox = document.getElementById('sgd-rzp-lic-box');
+    const licKeyEl = document.getElementById('sgd-rzp-lic-key');
     const noteEl = document.getElementById('sgd-rzp-succ-note');
+
+    if (licBox && licKeyEl) {
+      if (info.licenseKey) {
+        licKeyEl.textContent = info.licenseKey;
+        licBox.style.display = 'block';
+      } else {
+        licBox.style.display = 'none';
+      }
+    }
+
     if (info.downloadToken) {
       dlBtn.href = apiUrl('api/download-theme?token=' + encodeURIComponent(info.downloadToken));
       dlBtn.style.display = 'flex';
       noteEl.textContent = 'Payment verified! Download SurajRank Pro ZIP below & send WhatsApp confirmation.';
+    } else if (info.licenseKey) {
+      dlBtn.style.display = 'none';
+      noteEl.textContent = 'Payment verified! Copy your Pro License Key above and paste it in your app Settings → Pro Key.';
     } else {
       dlBtn.style.display = 'none';
       noteEl.textContent = info.autoFetched
@@ -473,6 +512,7 @@
       'NEW PAID ORDER — Suraj Goswami Digital',
       'Order / Ref ID: ' + (info.paymentId || info.orderId),
       'Service: ' + (info.product || modalState.currentPlan),
+      info.licenseKey ? ('Pro License Key: ' + info.licenseKey) : '',
       lastSuccessOrder.coupon && lastSuccessOrder.discount > 0 ? (`Coupon (${lastSuccessOrder.coupon}): -₹${lastSuccessOrder.discount}`) : '',
       'Amount: ₹' + Number(info.amount || modalState.currentAmount).toLocaleString('en-IN'),
       'Client: ' + (info.name || ''),
@@ -482,7 +522,7 @@
     const waBtn = document.getElementById('sgd-rzp-wa-btn');
     waBtn.href = waHref;
 
-    if (!info.downloadToken) {
+    if (!info.downloadToken && !info.licenseKey) {
       setTimeout(() => { try { waBtn.click(); } catch {} }, 1200);
     }
   }
@@ -501,6 +541,7 @@
         name: cust.name || document.getElementById('sgd-rzp-name').value.trim(),
         phone: cust.phone || document.getElementById('sgd-rzp-phone').value.trim(),
         downloadToken: res.download_token || null,
+        licenseKey: res.license_key || null,
         whatsappUrl: res.whatsapp_url || '',
         whatsappText: res.whatsapp_text || '',
         autoFetched: Boolean(res.auto_fetched),
@@ -584,6 +625,7 @@
         name, phone,
         method: 'Direct UPI',
         downloadToken: data.download_token || null,
+        licenseKey: data.license_key || null,
         whatsappUrl: data.whatsapp_url || '',
         whatsappText: data.whatsapp_text || '',
       });
@@ -689,6 +731,7 @@
             amount: verify.amount || modalState.currentAmount,
             name, phone,
             downloadToken: verify.download_token || null,
+            licenseKey: verify.license_key || null,
             whatsappUrl: verify.whatsapp_url || '',
             whatsappText: verify.whatsapp_text || '',
           });

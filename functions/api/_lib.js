@@ -79,8 +79,11 @@ export function resolveOrderPricing(rawAmount, rawProduct, rawCoupon, rawItems) 
         const name = sanitizeInput(it?.name || 'Service Package').slice(0, 100);
         const qty = Math.max(1, Math.min(20, parseInt(it?.qty, 10) || 1));
         let price = Math.max(0, Math.round(Number(it?.price) || 0));
-        if (name.toLowerCase().includes('surajrank pro')) {
+        const lowerName = name.toLowerCase();
+        if (lowerName.includes('surajrank pro')) {
           price = 1999;
+        } else if (lowerName.includes('hybrid anime') || lowerName.includes('anime buddy')) {
+          price = lowerName.includes('monthly') ? 149 : lowerName.includes('yearly') ? 999 : price;
         }
         return { name, qty, price };
       })
@@ -92,8 +95,12 @@ export function resolveOrderPricing(rawAmount, rawProduct, rawCoupon, rawItems) 
       ? items.reduce((sum, it) => sum + it.price * it.qty, 0)
       : Math.round(parseFloat(rawAmount || 0));
 
-  if (items.length === 0 && product.toLowerCase().includes('surajrank pro')) {
+  const lowerProd = product.toLowerCase();
+  if (items.length === 0 && lowerProd.includes('surajrank pro')) {
     subtotal = 1999;
+  } else if (items.length === 0 && (lowerProd.includes('hybrid anime') || lowerProd.includes('anime buddy'))) {
+    if (lowerProd.includes('monthly')) subtotal = 149;
+    else if (lowerProd.includes('yearly')) subtotal = 999;
   }
 
   let discount = 0;
@@ -166,6 +173,51 @@ export async function issueDownloadToken(secret, orderId, paymentId, product) {
   return `${payload}.${sig}`;
 }
 
+export function isProSoftwareProduct(product, items) {
+  const haystack = [
+    String(product || ''),
+    ...(Array.isArray(items) ? items.map((i) => String(i?.name || '')) : []),
+  ]
+    .join(' ')
+    .toLowerCase();
+  return /hybrid\s*anime|anime\s*buddy|pro\s*key|software\s*license/.test(haystack);
+}
+
+export async function issueProLicenseKey(secret, orderId, paymentId, product, items) {
+  if (!isProSoftwareProduct(product, items)) return null;
+  const haystack = [
+    String(product || ''),
+    ...(Array.isArray(items) ? items.map((i) => String(i?.name || '')) : []),
+  ]
+    .join(' ')
+    .toLowerCase();
+  const isMonthly = haystack.includes('monthly');
+  const licensePlan = isMonthly ? 'premium_monthly' : 'premium_yearly';
+  const days = isMonthly ? 30 : 365;
+  const digestHex = await hmacSha256Hex(secret || 'sgd-pro-license-v1', `evlic|${orderId}|${paymentId}|${licensePlan}`);
+  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const pickChars = (offset, count) => {
+    let out = '';
+    for (let i = 0; i < count; i++) {
+      const byteVal = parseInt(digestHex.slice((offset + i) * 2, (offset + i) * 2 + 2), 16) || 0;
+      out += alphabet[byteVal % alphabet.length];
+    }
+    return out;
+  };
+  const g1 = pickChars(0, 4);
+  const g2 = pickChars(4, 4);
+  const g3 = pickChars(8, 4);
+  const g4 = (isMonthly ? 'M' : 'Y') + pickChars(12, 3);
+  const key = `EV-${g1}-${g2}-${g3}-${g4}`;
+  const expiresAt = new Date(Date.now() + days * 24 * 3600 * 1000).toISOString();
+  return {
+    license_key: key,
+    license_plan: licensePlan,
+    license_days: days,
+    license_expires_at: expiresAt,
+  };
+}
+
 export async function verifyDownloadToken(secret, token) {
   if (!secret || !token || !token.includes('.')) return null;
   const [payload, sig] = token.split('.');
@@ -199,6 +251,7 @@ export function buildOrderWhatsAppText(orderId, order) {
     `Order ID: ${orderId}`,
     `Ref / Pay ID: ${ref}`,
     `Service: ${order?.product || 'Website / Service'}`,
+    order?.license_key ? `Pro License Key: ${order.license_key} (${order.license_plan === 'premium_monthly' ? 'Monthly' : 'Yearly'})` : '',
     order?.coupon && order?.discount > 0 ? `Coupon (${order.coupon}): -₹${Number(order.discount).toLocaleString('en-IN')}` : '',
     `Amount: ₹${amt.toLocaleString('en-IN')}`,
     `Method: ${method}`,
@@ -286,8 +339,34 @@ export async function kvPutOrder(env, orderId, order) {
     if (order.utr) {
       await kv.put(`utr:${String(order.utr).toUpperCase()}`, orderId);
     }
+    if (order.license_key) {
+      const licRecord = {
+        key: String(order.license_key).toUpperCase(),
+        plan: order.license_plan || 'premium_yearly',
+        tier: 'premium',
+        order_id: orderId,
+        product: order.product || 'Pro Software License',
+        expires_at: order.license_expires_at || '',
+        customer_name: order?.customer?.name || 'Customer',
+        status: 'active',
+        created_at: order.verified_at || order.created || formatDateTime(),
+      };
+      await kv.put(`lic:${licRecord.key}`, JSON.stringify(licRecord));
+    }
   } catch {
     // Non-fatal
+  }
+}
+
+export async function kvGetLicense(env, rawKey) {
+  const kv = env?.SGD_ORDERS;
+  const cleanKey = String(rawKey || '').trim().toUpperCase();
+  if (!kv || !cleanKey) return null;
+  try {
+    const raw = await kv.get(`lic:${cleanKey}`);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
   }
 }
 

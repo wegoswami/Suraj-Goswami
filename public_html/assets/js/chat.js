@@ -247,6 +247,7 @@
     <div class="sgd-chips" id="sgd-chat-chips">
       <button type="button" class="sgd-chip" data-q="pricing">💰 Pricing</button>
       <button type="button" class="sgd-chip" data-q="readymade">🌐 24h Website</button>
+      <button type="button" class="sgd-chip" data-q="software">💾 Software Store</button>
       <button type="button" class="sgd-chip" data-q="earthvasi">📹 EarthVasi</button>
       <button type="button" class="sgd-chip" data-q="payment">💳 Pay / Advance</button>
       <button type="button" class="sgd-chip" data-q="whatsapp">📲 WhatsApp Suraj</button>
@@ -294,6 +295,9 @@
     }
     if (q.includes('readymade') || q.includes('24h') || q.includes('template')) {
       return `Ready-Made Websites sirf 24 ghante mein live ho jati hain (<strong>₹4,999 – ₹8,999</strong>), aur <strong>SurajRank Pro Theme</strong> <strong>₹1,999</strong> mein instant ZIP milti hai.<br><br><a href="${prefix}ready-made-websites.html">Templates Dekhein →</a>`;
+    }
+    if (q.includes('software') || q.includes('anime') || q.includes('apk') || q.includes('exe') || q.includes('license') || q.includes('pro key')) {
+      return `Hamare 2 AI apps GitHub se <strong>100% Free</strong> download kar sakte hain, aur Cloud AI + Screen Control ke liye instant <strong>EV-... Pro Key</strong> le sakte hain:<br>• <strong>Hybrid Anime AI (Windows PC v3.25.0)</strong><br>• <strong>Anime Buddy (Android APK v4.22.0)</strong><br>Plans: <strong>₹149/mo</strong> ya <strong>₹999/yr</strong>.<br><br><a href="${prefix}software.html">Software Store Kholein →</a>`;
     }
     if (q.includes('earthvasi') || q.includes('video chat')) {
       return `<strong>EarthVasi</strong> hamara global random video chat platform hai — 50+ countries mein under 3 seconds instant connect, Friends &amp; Rooms, 50 Boost Tokens, AI safety moderation, Android APK aur instant UPI / PayPal gifting ke saath! Live dekhein: <a href="https://earthvasi.com/" target="_blank" rel="noopener">earthvasi.com ↗</a>`;

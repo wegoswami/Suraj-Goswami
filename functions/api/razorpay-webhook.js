@@ -4,6 +4,7 @@ import {
   formatDateTime,
   hmacSha256Hex,
   issueDownloadToken,
+  issueProLicenseKey,
   jsonResponse,
   kvGetOrder,
   kvPutOrder,
@@ -63,6 +64,9 @@ export async function onRequestPost({ request, env, waitUntil }) {
     const acq = payEntity.acquirer_data || {};
     const keySecret = String(env?.RAZORPAY_KEY_SECRET || '').trim();
     const dlToken = await issueDownloadToken(keySecret, orderId, paymentId, existing.product);
+    const licInfo = existing.license_key
+      ? null
+      : await issueProLicenseKey(keySecret, orderId, paymentId, existing.product, existing.items);
     const savedOrder = {
       ...existing,
       status: 'paid',
@@ -73,6 +77,9 @@ export async function onRequestPost({ request, env, waitUntil }) {
       amount: payEntity.amount ? Math.round(Number(payEntity.amount) / 100) : existing.amount,
       verified_at: existing.verified_at || formatDateTime(),
       download_token: existing.download_token || dlToken,
+      license_key: existing.license_key || licInfo?.license_key || null,
+      license_plan: existing.license_plan || licInfo?.license_plan || null,
+      license_expires_at: existing.license_expires_at || licInfo?.license_expires_at || null,
     };
     if (!existing.owner_notified) {
       savedOrder.owner_notified = true;

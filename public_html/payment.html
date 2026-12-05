@@ -385,6 +385,14 @@
         <div class="receipt-row"><span>Status</span><strong id="receipt-status" style="color:#10B981;">Verified</strong></div>
         <div class="receipt-row"><span>Date</span><strong id="receipt-date">—</strong></div>
       </div>
+      <div id="license-key-box" style="display:none;max-width:560px;margin:0 auto 18px;text-align:left;background:rgba(16,185,129,0.1);border:1px solid rgba(16,185,129,0.45);border-radius:14px;padding:16px 18px;">
+        <div style="font-size:0.78rem;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;color:#10B981;margin-bottom:8px;">🔑 Your Pro License Key (PC &amp; Android)</div>
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+          <code id="license-key-val" style="flex:1;min-width:190px;font-family:var(--font-mono,monospace);font-size:1.05rem;font-weight:800;color:var(--text);background:var(--surface);padding:10px 12px;border-radius:8px;border:1px solid var(--border);letter-spacing:0.05em;">EV-XXXX-XXXX-XXXX-XXXX</code>
+          <button type="button" id="copy-license-btn" onclick="copyProLicenseKey()" class="btn btn-sm btn-primary" style="white-space:nowrap;">📋 Copy Key</button>
+        </div>
+        <p style="font-size:0.8rem;color:var(--text-muted);margin-top:8px;">App khol kar <strong>⚙ Settings → Pro Key</strong> mein paste karein aur Multi-Cloud AI, Vision, PDF &amp; Voice unlock karein.</p>
+      </div>
       <div class="receipt-actions">
         <a href="#" id="theme-download-btn" class="btn btn-primary btn-lg" style="display:none;" target="_blank">⬇️ Download SurajRank Pro (ZIP)</a>
         <a href="https://wa.me/917289056643" id="wa-confirm" class="btn btn-wa btn-lg" target="_blank" rel="noopener noreferrer">📲 Send Paid Order to Suraj on WhatsApp</a>
@@ -460,6 +468,38 @@
                 <div style="font-size:0.8rem;color:var(--text-muted);">WordPress Theme — instant ZIP download</div>
               </div>
               <div class="plan-price">₹1,999</div>
+            </div>
+            <div class="plan-select-card" data-price="149" data-name="Hybrid Anime AI (PC) — Monthly Pro Key" onclick="selectPlan(this)">
+              <div class="radio"></div>
+              <div style="flex:1;">
+                <div class="plan-name">🤖 Hybrid Anime AI (PC) — Monthly Pro Key</div>
+                <div style="font-size:0.8rem;color:var(--text-muted);">30 Days EV-… Key · Multi-Cloud AI + Vision + Voice</div>
+              </div>
+              <div class="plan-price">₹149</div>
+            </div>
+            <div class="plan-select-card" data-price="999" data-name="Hybrid Anime AI (PC) — Yearly Pro Key" onclick="selectPlan(this)">
+              <div class="radio"></div>
+              <div style="flex:1;">
+                <div class="plan-name">👑 Hybrid Anime AI (PC) — Yearly Pro Key</div>
+                <div style="font-size:0.8rem;color:var(--text-muted);">365 Days EV-… Key · Save 44%</div>
+              </div>
+              <div class="plan-price">₹999</div>
+            </div>
+            <div class="plan-select-card" data-price="149" data-name="Anime Buddy (Android) — Monthly Pro Key" onclick="selectPlan(this)">
+              <div class="radio"></div>
+              <div style="flex:1;">
+                <div class="plan-name">📱 Anime Buddy (Android) — Monthly Pro Key</div>
+                <div style="font-size:0.8rem;color:var(--text-muted);">30 Days EV-… Key · Screen Control + Cloud AI</div>
+              </div>
+              <div class="plan-price">₹149</div>
+            </div>
+            <div class="plan-select-card" data-price="999" data-name="Anime Buddy (Android) — Yearly Pro Key" onclick="selectPlan(this)">
+              <div class="radio"></div>
+              <div style="flex:1;">
+                <div class="plan-name">🚀 Anime Buddy (Android) — Yearly Pro Key</div>
+                <div style="font-size:0.8rem;color:var(--text-muted);">365 Days EV-… Key · Save 44%</div>
+              </div>
+              <div class="plan-price">₹999</div>
             </div>
 
             <!-- Advance Payment -->
@@ -726,6 +766,10 @@ const planIncludes = {
   'SEO Growth (1 Month)':     '50 keywords · On-page · 4 blog articles · 10 backlinks · Bi-weekly report',
   'Ready-Made Website':       'Template purchase · Customisation · 24-hour delivery · Hosting setup',
   'SurajRank Pro WordPress Theme': 'Instant verified ZIP download · Lifetime license updates',
+  'Hybrid Anime AI (PC) — Monthly Pro Key': '30-Day Pro License Key (EV-…) · Multi-Cloud Gemini/OpenAI/Claude + Vision + Voice',
+  'Hybrid Anime AI (PC) — Yearly Pro Key': '365-Day Pro License Key (EV-…) · Save 44% · Multi-Cloud AI + Vision + Voice',
+  'Anime Buddy (Android) — Monthly Pro Key': '30-Day Pro License Key (EV-…) · Screen Automation + Cloud AI + Natural Voice',
+  'Anime Buddy (Android) — Yearly Pro Key': '365-Day Pro License Key (EV-…) · Save 44% · Screen Automation + Cloud AI',
   'Project Advance (50%)':    '50% advance payment · Work starts immediately · Balance on delivery',
   'Custom Amount':            'As discussed · Full project scope in agreement',
 };
@@ -819,7 +863,8 @@ function applyPaymentModeUI() {
   const fullAmtEl = document.getElementById('split-full-amt');
   const advAmtEl = document.getElementById('split-adv-amt');
 
-  const isDigitalTheme = basePlanName.toLowerCase().includes('surajrank');
+  const lowerBase = basePlanName.toLowerCase();
+  const isDigitalTheme = lowerBase.includes('surajrank') || lowerBase.includes('hybrid anime') || lowerBase.includes('anime buddy') || lowerBase.includes('pro key');
   const eligible = !isDigitalTheme && fullPlanAmount >= 3000;
 
   if (splitBox) {
@@ -1100,6 +1145,7 @@ async function checkOrderStatusNow(manualTrigger) {
       email: cust.email || meta.email || '',
       note: cust.note || meta.note || '',
       downloadToken: statusData.download_token || null,
+      licenseKey: statusData.license_key || null,
       whatsappUrl: statusData.whatsapp_url || '',
       whatsappText: statusData.whatsapp_text || '',
     });
@@ -1275,6 +1321,7 @@ async function initiatePayment(preferredChannel) {
             statusColor: '#10B981',
             name, phone, email, note,
             downloadToken: verify.download_token || null,
+            licenseKey: verify.license_key || null,
             whatsappUrl: verify.whatsapp_url || '',
             whatsappText: verify.whatsapp_text || '',
           });
@@ -1404,6 +1451,7 @@ async function submitUpiPayment() {
         email,
         note,
         downloadToken: data.download_token || null,
+        licenseKey: data.license_key || null,
         whatsappUrl: data.whatsapp_url || '',
         whatsappText: data.whatsapp_text || '',
         isUpi: true,
@@ -1474,6 +1522,18 @@ function downloadPayReceiptTxt() {
   }
 }
 
+function copyProLicenseKey() {
+  const key = document.getElementById('license-key-val')?.textContent.trim();
+  const btn = document.getElementById('copy-license-btn');
+  if (!key) return;
+  navigator.clipboard.writeText(key).then(() => {
+    if (btn) {
+      btn.textContent = '✅ Copied!';
+      setTimeout(() => { btn.textContent = '📋 Copy Key'; }, 2400);
+    }
+  }).catch(() => {});
+}
+
 function onPaymentSuccess(info) {
   if (paymentCompleted) return;
   paymentCompleted = true;
@@ -1511,11 +1571,24 @@ function onPaymentSuccess(info) {
   document.getElementById('receipt-date').textContent = new Date().toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' });
 
   const downloadBtn = document.getElementById('theme-download-btn');
+  const licBox = document.getElementById('license-key-box');
+  const licVal = document.getElementById('license-key-val');
   const successNote = document.getElementById('success-note');
+  if (licBox && licVal) {
+    if (info.licenseKey) {
+      licVal.textContent = info.licenseKey;
+      licBox.style.display = 'block';
+    } else {
+      licBox.style.display = 'none';
+    }
+  }
   if (info.downloadToken) {
     downloadBtn.href = 'api/download-theme?token=' + encodeURIComponent(info.downloadToken);
     downloadBtn.style.display = 'inline-flex';
     successNote.textContent = 'Neeche button se apni theme ki ZIP file abhi download karo. Saath hi WhatsApp par order confirmation bhej dein.';
+  } else if (info.licenseKey) {
+    downloadBtn.style.display = 'none';
+    successNote.textContent = 'Payment verified! Upar di gayi Pro License Key copy karke apne app ke Settings → Pro Key mein paste karein.';
   } else if (info.isUpi) {
     downloadBtn.style.display = 'none';
     successNote.textContent = 'Aapka UPI UTR record ho gaya hai! Ab WhatsApp par order slip bhejein — 15 min mein project shuru hoga.';
@@ -1529,6 +1602,7 @@ function onPaymentSuccess(info) {
     '--------------------------------',
     'Order / Ref ID: ' + paymentId,
     'Service: ' + currentPlan,
+    info.licenseKey ? ('Pro License Key: ' + info.licenseKey) : '',
     'Amount: ₹' + currentAmount.toLocaleString('en-IN'),
     'Method: ' + (info.method || 'Online'),
     'Client: ' + (info.name || ''),
@@ -1550,8 +1624,8 @@ function onPaymentSuccess(info) {
 
   window.scrollTo({ top: 0, behavior: 'smooth' });
 
-  // Automatically trigger WhatsApp order handoff cleanly after 1.4s (skip auto-open for ZIP download so user grabs file first)
-  if (!info.downloadToken && waBtn) {
+  // Automatically trigger WhatsApp order handoff cleanly after 1.4s (skip auto-open for ZIP download or License key so user copies/grabs first)
+  if (!info.downloadToken && !info.licenseKey && waBtn) {
     let sec = 2;
     if (dispatchText) dispatchText.textContent = `📲 Order Suraj ke WhatsApp (+91 72890 56643) par send ho raha hai (${sec}s)...`;
     const timer = setInterval(() => {

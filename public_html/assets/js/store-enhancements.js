@@ -24,6 +24,10 @@
     { id: 'gbp-local', name: 'Local SEO & Google Maps Setup', price: 5999 },
     { id: 'ready-made', name: '24h Ready-Made Website', price: 4999 },
     { id: 'surajrank', name: 'SurajRank Pro WordPress Theme', price: 1999 },
+    { id: 'anime-pc-mo', name: 'Hybrid Anime AI (PC) — Monthly Pro Key', price: 149 },
+    { id: 'anime-pc-yr', name: 'Hybrid Anime AI (PC) — Yearly Pro Key', price: 999 },
+    { id: 'anime-and-mo', name: 'Anime Buddy (Android) — Monthly Pro Key', price: 149 },
+    { id: 'anime-and-yr', name: 'Anime Buddy (Android) — Yearly Pro Key', price: 999 },
   ];
 
   const VALID_COUPONS = {
@@ -418,6 +422,7 @@
           <span>${esc(o.created || '')}${o.coupon ? ' · Coupon: ' + esc(o.coupon) : ''}</span>
           <strong style="color:var(--accent);font-size:0.98rem;">₹${Number(o.amount || 0).toLocaleString('en-IN')}</strong>
         </div>
+        ${o.license_key ? `<div style="margin-top:8px;padding:8px 10px;background:rgba(16,185,129,0.1);border:1px solid rgba(16,185,129,0.35);border-radius:8px;font-size:0.8rem;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;"><span>🔑 Pro Key: <strong style="font-family:var(--font-mono,monospace);color:var(--text);">${esc(o.license_key)}</strong></span></div>` : ''}
         <div class="sgd-order-actions"></div>
       `;
 
@@ -436,6 +441,20 @@
         bTxt.textContent = '📄 .TXT';
         bTxt.addEventListener('click', () => window.SGDReceipts.downloadTextReceipt(o));
         actBox.appendChild(bTxt);
+      }
+
+      if (o.license_key) {
+        const bLic = document.createElement('button');
+        bLic.type = 'button';
+        bLic.className = 'btn btn-sm btn-primary';
+        bLic.textContent = '🔑 Copy Pro Key';
+        bLic.addEventListener('click', () => {
+          navigator.clipboard.writeText(o.license_key).then(() => {
+            bLic.textContent = '✅ Key Copied!';
+            setTimeout(() => { bLic.textContent = '🔑 Copy Pro Key'; }, 2000);
+          }).catch(() => {});
+        });
+        actBox.appendChild(bLic);
       }
 
       if (o.download_token) {
