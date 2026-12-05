@@ -1,26 +1,35 @@
 import {
+  buildCustomerPortalUrl,
   buildOrderWhatsAppText,
   buildOrderWhatsAppUrl,
   fetchRazorpayOrder,
   fetchRazorpayOrderPayment,
   formatDateTime,
+  isValidCustomerEmail,
   issueDownloadToken,
   issueProLicenseKey,
   jsonResponse,
+  kvGetLicense,
   kvGetOrder,
+  kvGetOrdersByEmail,
   kvGetOrdersByPhone,
   kvPutOrder,
+  maskEmail,
 } from './_lib.js';
 
 export async function onRequestGet({ request, env }) {
   const url = new URL(request.url);
   const q = String(url.searchParams.get('q') || '').trim();
-  if (!q || q.length < 6 || q.length > 64) {
-    return jsonResponse({ success: false, msg: 'Enter a valid Order ID or 10-digit WhatsApp number.' }, 400);
+  if (!q || q.length < 6 || q.length > 120) {
+    return jsonResponse({ success: false, msg: 'Enter a valid Order ID, Email, Pro Key, or 10-digit WhatsApp number.' }, 400);
   }
 
   const cleanDigits = q.replace(/\D/g, '');
+  const upperQ = q.toUpperCase();
+  const lowerQ = q.toLowerCase();
   const isOrderIdQuery = /^(order_|upi_)[a-zA-Z0-9_-]{4,60}$/.test(q);
+  const isLicKeyQuery = /^EV-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(upperQ);
+  const isEmailQuery = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(lowerQ);
   const matches = [];
 
   if (isOrderIdQuery) {
@@ -72,6 +81,37 @@ export async function onRequestGet({ request, env }) {
     if (ord) {
       matches.push([q, ord]);
     }
+  } else if (isLicKeyQuery) {
+    const lic = await kvGetLicense(env, upperQ);
+    if (lic) {
+      let ord = lic.order_id ? await kvGetOrder(env, lic.order_id) : null;
+      if (!ord) {
+        ord = {
+          product: lic.product || 'Pro Software License',
+          status: lic.status === 'active' ? 'paid' : 'expired',
+          amount: lic.plan === 'premium_monthly' ? 149 : 999,
+          method: 'razorpay',
+          customer: {
+            name: lic.customer_name || 'Client',
+            phone: '',
+            email: lic.customer_email || '',
+          },
+          created: lic.created_at || '',
+          verified_at: lic.created_at || '',
+          license_key: lic.key,
+          license_plan: lic.plan || 'premium_yearly',
+          license_expires_at: lic.expires_at || null,
+        };
+      }
+      matches.push([lic.order_id || lic.key, ord]);
+    }
+  } else if (isEmailQuery) {
+    if (isValidCustomerEmail(lowerQ)) {
+      const kvMatches = await kvGetOrdersByEmail(env, lowerQ);
+      for (const item of kvMatches) {
+        matches.push(item);
+      }
+    }
   } else if (cleanDigits.length >= 10) {
     const last10 = cleanDigits.slice(-10);
     const kvMatches = await kvGetOrdersByPhone(env, last10);
@@ -79,7 +119,7 @@ export async function onRequestGet({ request, env }) {
       matches.push(item);
     }
   } else {
-    return jsonResponse({ success: false, msg: 'Enter full Order ID (order_... / upi_...) or 10-digit mobile number.' }, 400);
+    return jsonResponse({ success: false, msg: 'Enter Order ID, Email, Pro Key (EV-...), or 10-digit WhatsApp number.' }, 400);
   }
 
   matches.sort((a, b) => String(b[1]?.created || '').localeCompare(String(a[1]?.created || '')));
@@ -99,6 +139,8 @@ export async function onRequestGet({ request, env }) {
     customer: {
       name: o.customer?.name || 'Client',
       phone: o.customer?.phone || '',
+      email_masked: maskEmail(o.customer?.email || ''),
+      has_email: isValidCustomerEmail(o.customer?.email || ''),
       note: o.customer?.note || '',
     },
     created: o.created || '',
@@ -107,9 +149,11 @@ export async function onRequestGet({ request, env }) {
     license_key: o.license_key || null,
     license_plan: o.license_plan || null,
     license_expires_at: o.license_expires_at || null,
+    portal_url: buildCustomerPortalUrl(id, o),
     whatsapp_url: buildOrderWhatsAppUrl(id, o),
     whatsapp_text: buildOrderWhatsAppText(id, o),
   }));
 
   return jsonResponse({ success: true, orders: results });
 }
+

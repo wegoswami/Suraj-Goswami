@@ -232,7 +232,7 @@
 
           <div class="sgd-rzp-grid2">
             <div class="sgd-rzp-field">
-              <label for="sgd-rzp-email">Email (Optional)</label>
+              <label for="sgd-rzp-email">Email (Auto Pro Key + Updates)</label>
               <input type="email" id="sgd-rzp-email" placeholder="you@email.com">
             </div>
             <div class="sgd-rzp-field">
@@ -294,13 +294,26 @@
             <div style="display:flex;justify-content:space-between;padding:5px 0;border-bottom:1px solid var(--border);"><span style="color:var(--text-muted);">Service</span><strong id="sgd-rzp-succ-plan">—</strong></div>
             <div style="display:flex;justify-content:space-between;padding:5px 0;"><span style="color:var(--text-muted);">Amount Paid</span><strong id="sgd-rzp-succ-amt" style="color:#10B981;">—</strong></div>
           </div>
-          <div id="sgd-rzp-lic-box" style="display:none;text-align:left;background:rgba(16,185,129,0.09);border:1px solid rgba(16,185,129,0.4);border-radius:10px;padding:12px 14px;margin-bottom:12px;">
+          <div id="sgd-rzp-lic-box" style="display:none;text-align:left;background:rgba(16,185,129,0.09);border:1px solid rgba(16,185,129,0.4);border-radius:12px;padding:13px 14px;margin-bottom:12px;">
             <div style="font-size:0.74rem;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;color:#10B981;margin-bottom:6px;">🔑 Your Pro License Key (PC &amp; Android)</div>
             <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
               <code id="sgd-rzp-lic-key" style="flex:1;min-width:170px;font-family:var(--font-mono,monospace);font-size:0.95rem;font-weight:800;color:var(--text);background:var(--surface);padding:8px 10px;border-radius:7px;border:1px solid var(--border);letter-spacing:0.04em;">EV-XXXX-XXXX-XXXX-XXXX</code>
               <button type="button" id="sgd-rzp-lic-copy" class="btn btn-sm btn-primary" style="white-space:nowrap;">📋 Copy Key</button>
             </div>
-            <div style="font-size:0.75rem;color:var(--text-muted);margin-top:6px;">App ke <strong>⚙ Settings → Pro Key</strong> mein paste karein aur Premium Cloud AI, Vision &amp; Voice unlock karein.</div>
+            <div id="sgd-rzp-lic-meta" style="font-size:0.74rem;color:#10B981;margin-top:6px;">Saved automatically in your browser Pro Hub.</div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:10px;">
+              <a href="${apiUrl('api/download-software?app=hybrid-anime-pc-exe')}" class="btn btn-sm btn-outline" style="justify-content:center;font-size:0.74rem;">⬇️ Windows (.exe)</a>
+              <a href="${apiUrl('api/download-software?app=hybrid-anime-pc-zip')}" class="btn btn-sm btn-outline" style="justify-content:center;font-size:0.74rem;">📦 Portable (.zip)</a>
+              <a href="${apiUrl('api/download-software?app=anime-buddy-apk')}" class="btn btn-sm btn-outline" style="justify-content:center;font-size:0.74rem;">📱 Android (.apk)</a>
+              <button type="button" id="sgd-rzp-pass-btn" class="btn btn-sm btn-outline" style="justify-content:center;font-size:0.74rem;">💾 Pro Pass (.txt)</button>
+            </div>
+            <div style="display:flex;gap:6px;margin-top:9px;flex-wrap:wrap;">
+              <input type="email" id="sgd-rzp-resend-email" placeholder="Email for key & future updates" style="flex:1;min-width:160px;padding:7px 9px;border-radius:7px;border:1px solid var(--border);background:var(--surface);color:var(--text);font-size:0.76rem;">
+              <button type="button" id="sgd-rzp-resend-btn" class="btn btn-sm btn-outline" style="font-size:0.74rem;">📧 Email Kit</button>
+            </div>
+            <div id="sgd-rzp-resend-msg" style="display:none;font-size:0.73rem;margin-top:6px;"></div>
+            <a id="sgd-rzp-hub-link" href="${apiUrl('software.html#my-pro-hub')}" class="btn btn-sm btn-primary" style="width:100%;justify-content:center;margin-top:9px;">🚀 Open My Pro Hub &amp; Latest Updates →</a>
+            <div style="font-size:0.73rem;color:var(--text-muted);margin-top:6px;">App ke <strong>⚙ Settings → Pro Key</strong> mein paste karein aur Premium Cloud AI, Vision &amp; Voice unlock karein.</div>
           </div>
           <a id="sgd-rzp-dl-btn" href="#" class="btn btn-primary" style="display:none;width:100%;justify-content:center;margin-bottom:10px;" target="_blank">⬇️ Download SurajRank Pro (ZIP)</a>
           <a id="sgd-rzp-wa-btn" href="https://wa.me/${OWNER_PHONE}" target="_blank" rel="noopener noreferrer" class="btn btn-wa" style="width:100%;justify-content:center;margin-bottom:10px;">📲 Send Order to Suraj on WhatsApp</a>
@@ -373,6 +386,60 @@
           setTimeout(() => { b.textContent = '📋 Copy Key'; }, 2200);
         }
       }).catch(() => {});
+    });
+    document.getElementById('sgd-rzp-pass-btn').addEventListener('click', () => {
+      if (!lastSuccessOrder) return;
+      const lines = [
+        'SURAJ GOSWAMI DIGITAL — PRO SOFTWARE PASS',
+        '==========================================',
+        'Product       : ' + (lastSuccessOrder.product || 'Hybrid Anime AI / Anime Buddy'),
+        'Pro Key       : ' + (lastSuccessOrder.licenseKey || ''),
+        'Order ID      : ' + (lastSuccessOrder.orderId || ''),
+        'Payment Ref   : ' + (lastSuccessOrder.paymentId || ''),
+        lastSuccessOrder.licenseExpiresAt ? ('Valid Until   : ' + new Date(lastSuccessOrder.licenseExpiresAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })) : '',
+        '------------------------------------------',
+        'MY PRO HUB (Auto Updates & Recovery):',
+        'https://surajgoswami.pro/software.html?key=' + encodeURIComponent(lastSuccessOrder.licenseKey || '') + '&order=' + encodeURIComponent(lastSuccessOrder.orderId || '') + '#my-pro-hub',
+        '------------------------------------------',
+        'DIRECT LATEST DOWNLOADS:',
+        'Windows Installer (.exe): https://surajgoswami.pro/api/download-software?app=hybrid-anime-pc-exe',
+        'Windows Portable  (.zip): https://surajgoswami.pro/api/download-software?app=hybrid-anime-pc-zip',
+        'Android App       (.apk): https://surajgoswami.pro/api/download-software?app=anime-buddy-apk',
+        '==========================================',
+      ].filter(Boolean).join('\n');
+      const blob = new Blob([lines], { type: 'text/plain;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `Pro-Pass-${lastSuccessOrder.licenseKey || lastSuccessOrder.orderId}.txt`;
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(() => { document.body.removeChild(a); URL.revokeObjectURL(url); }, 800);
+    });
+    document.getElementById('sgd-rzp-resend-btn').addEventListener('click', async () => {
+      if (!lastSuccessOrder) return;
+      const emInput = document.getElementById('sgd-rzp-resend-email');
+      const msgEl = document.getElementById('sgd-rzp-resend-msg');
+      const btn = document.getElementById('sgd-rzp-resend-btn');
+      const email = String(emInput?.value || lastSuccessOrder.email || '').trim();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        msgEl.textContent = 'Enter a valid email address above.';
+        msgEl.style.color = '#F87171';
+        msgEl.style.display = 'block';
+        return;
+      }
+      btn.disabled = true;
+      btn.textContent = 'Sending...';
+      const resp = await postJson('api/resend-license-email', '', {
+        key: lastSuccessOrder.licenseKey || '',
+        order_id: lastSuccessOrder.orderId || '',
+        email,
+      });
+      btn.disabled = false;
+      btn.textContent = '📧 Email Kit';
+      msgEl.textContent = (resp && resp.msg) || 'Could not send email right now.';
+      msgEl.style.color = resp && resp.email_sent ? '#10B981' : '#FBBF24';
+      msgEl.style.display = 'block';
     });
   }
 
@@ -453,10 +520,21 @@
     if (p) p.classList.remove('show');
   }
 
+  function saveProLicenseLocally(entry) {
+    if (!entry || !entry.key) return;
+    try {
+      const raw = JSON.parse(localStorage.getItem('sgd_my_licenses_v1') || '[]');
+      const list = Array.isArray(raw) ? raw.filter((x) => x && x.key !== entry.key) : [];
+      list.unshift(entry);
+      localStorage.setItem('sgd_my_licenses_v1', JSON.stringify(list.slice(0, 15)));
+    } catch {}
+  }
+
   function showSuccess(info) {
     if (completed) return;
     completed = true;
     stopPolling();
+    const custEmail = String(info.email || document.getElementById('sgd-rzp-email')?.value.trim() || '').trim();
     lastSuccessOrder = {
       orderId: info.orderId || info.paymentId,
       paymentId: info.paymentId || info.orderId,
@@ -468,9 +546,12 @@
       amount: info.amount || modalState.currentAmount,
       name: info.name || document.getElementById('sgd-rzp-name')?.value.trim() || 'Client',
       phone: info.phone || document.getElementById('sgd-rzp-phone')?.value.trim() || '',
-      email: document.getElementById('sgd-rzp-email')?.value.trim() || '',
+      email: custEmail,
       note: document.getElementById('sgd-rzp-note')?.value.trim() || modalState.note || '',
       method: info.method || 'Razorpay / UPI',
+      licenseKey: info.licenseKey || '',
+      licensePlan: info.licensePlan || '',
+      licenseExpiresAt: info.licenseExpiresAt || '',
       status: 'paid',
     };
     document.getElementById('sgd-rzp-form-view').style.display = 'none';
@@ -483,12 +564,39 @@
     const dlBtn = document.getElementById('sgd-rzp-dl-btn');
     const licBox = document.getElementById('sgd-rzp-lic-box');
     const licKeyEl = document.getElementById('sgd-rzp-lic-key');
+    const licMetaEl = document.getElementById('sgd-rzp-lic-meta');
+    const hubLinkEl = document.getElementById('sgd-rzp-hub-link');
+    const resendEmailIn = document.getElementById('sgd-rzp-resend-email');
     const noteEl = document.getElementById('sgd-rzp-succ-note');
 
     if (licBox && licKeyEl) {
       if (info.licenseKey) {
         licKeyEl.textContent = info.licenseKey;
         licBox.style.display = 'block';
+        saveProLicenseLocally({
+          key: info.licenseKey,
+          orderId: lastSuccessOrder.orderId,
+          product: lastSuccessOrder.product,
+          plan: info.licensePlan || '',
+          expiresAt: info.licenseExpiresAt || '',
+          email: custEmail,
+          savedAt: new Date().toISOString(),
+        });
+        if (licMetaEl) {
+          const expStr = info.licenseExpiresAt
+            ? 'Valid until ' + new Date(info.licenseExpiresAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })
+            : 'Active Pro License';
+          const emailNote = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(custEmail) && custEmail.toLowerCase() !== MERCHANT_EMAIL
+            ? ' · Auto-email dispatched to ' + custEmail
+            : ' · Saved in My Pro Hub';
+          licMetaEl.textContent = expStr + emailNote;
+        }
+        if (hubLinkEl) {
+          hubLinkEl.href = apiUrl(`software.html?key=${encodeURIComponent(info.licenseKey)}&order=${encodeURIComponent(lastSuccessOrder.orderId)}#my-pro-hub`);
+        }
+        if (resendEmailIn && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(custEmail) && custEmail.toLowerCase() !== MERCHANT_EMAIL) {
+          resendEmailIn.value = custEmail;
+        }
       } else {
         licBox.style.display = 'none';
       }
@@ -500,7 +608,7 @@
       noteEl.textContent = 'Payment verified! Download SurajRank Pro ZIP below & send WhatsApp confirmation.';
     } else if (info.licenseKey) {
       dlBtn.style.display = 'none';
-      noteEl.textContent = 'Payment verified! Copy your Pro License Key above and paste it in your app Settings → Pro Key.';
+      noteEl.textContent = 'Everything is unlocked automatically! Download your app build below, copy your Pro Key, or open My Pro Hub anytime for future updates.';
     } else {
       dlBtn.style.display = 'none';
       noteEl.textContent = info.autoFetched
@@ -540,8 +648,11 @@
         amount: res.amount || modalState.currentAmount,
         name: cust.name || document.getElementById('sgd-rzp-name').value.trim(),
         phone: cust.phone || document.getElementById('sgd-rzp-phone').value.trim(),
+        email: cust.email || document.getElementById('sgd-rzp-email').value.trim(),
         downloadToken: res.download_token || null,
         licenseKey: res.license_key || null,
+        licensePlan: res.license_plan || null,
+        licenseExpiresAt: res.license_expires_at || null,
         whatsappUrl: res.whatsapp_url || '',
         whatsappText: res.whatsapp_text || '',
         autoFetched: Boolean(res.auto_fetched),
@@ -622,10 +733,12 @@
         amount: data.amount || modalState.currentAmount,
         discount: data.discount != null ? data.discount : modalState.discount,
         coupon: data.coupon || modalState.coupon,
-        name, phone,
+        name, phone, email,
         method: 'Direct UPI',
         downloadToken: data.download_token || null,
         licenseKey: data.license_key || null,
+        licensePlan: data.license_plan || null,
+        licenseExpiresAt: data.license_expires_at || null,
         whatsappUrl: data.whatsapp_url || '',
         whatsappText: data.whatsapp_text || '',
       });
@@ -638,7 +751,7 @@
         amount: modalState.currentAmount,
         discount: modalState.discount,
         coupon: modalState.coupon,
-        name, phone,
+        name, phone, email,
         method: 'Direct UPI (' + MERCHANT_UPI + ')',
       });
     } else {
@@ -651,7 +764,8 @@
     const name = document.getElementById('sgd-rzp-name').value.trim();
     const phone = document.getElementById('sgd-rzp-phone').value.trim();
     const rawEmail = document.getElementById('sgd-rzp-email').value.trim();
-    const email = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawEmail) ? rawEmail : MERCHANT_EMAIL;
+    const customerEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawEmail) ? rawEmail : '';
+    const email = customerEmail || MERCHANT_EMAIL;
     const note = document.getElementById('sgd-rzp-note').value.trim() || modalState.currentPlan;
 
     if (!name) { showModalAlert('Please enter your full name.', true); document.getElementById('sgd-rzp-name').focus(); return; }
@@ -674,7 +788,7 @@
       product: modalState.currentPlan,
       coupon: modalState.coupon,
       items: modalState.items,
-      name, phone, email, note,
+      name, phone, email: customerEmail, note,
     });
 
     if (!order || !order.success || !order.key_id) {
@@ -729,9 +843,11 @@
             orderId: verify.order_id || resp.razorpay_order_id,
             product: verify.product || modalState.currentPlan,
             amount: verify.amount || modalState.currentAmount,
-            name, phone,
+            name, phone, email: customerEmail,
             downloadToken: verify.download_token || null,
             licenseKey: verify.license_key || null,
+            licensePlan: verify.license_plan || null,
+            licenseExpiresAt: verify.license_expires_at || null,
             whatsappUrl: verify.whatsapp_url || '',
             whatsappText: verify.whatsapp_text || '',
           });

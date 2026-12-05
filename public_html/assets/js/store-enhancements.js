@@ -355,9 +355,9 @@
           <button type="button" class="sgd-close-x" id="sgd-track-close" aria-label="Close">✕</button>
         </div>
         <div class="sgd-track-body">
-          <p style="font-size:0.83rem;color:var(--text-muted);margin-bottom:10px;">Apna 10-digit WhatsApp number ya Order ID (e.g. <code>order_...</code> / <code>upi_...</code>) enter karein:</p>
+          <p style="font-size:0.83rem;color:var(--text-muted);margin-bottom:10px;">Apna Email, Pro Key (<code>EV-...</code>), 10-digit WhatsApp number ya Order ID (<code>order_...</code> / <code>upi_...</code>) enter karein:</p>
           <form class="sgd-track-form" id="sgd-track-form">
-            <input type="text" id="sgd-track-input" placeholder="e.g. 9876543210 ya order_..." required>
+            <input type="text" id="sgd-track-input" placeholder="e.g. you@email.com, EV-..., 9876543210, order_..." required>
             <button type="submit" class="btn btn-primary btn-sm" id="sgd-track-btn">🔍 Search</button>
           </form>
           <div id="sgd-track-results"></div>
@@ -455,6 +455,12 @@
           }).catch(() => {});
         });
         actBox.appendChild(bLic);
+
+        const bHub = document.createElement('a');
+        bHub.href = apiUrl(`software.html?key=${encodeURIComponent(o.license_key)}&order=${encodeURIComponent(o.order_id)}#my-pro-hub`);
+        bHub.className = 'btn btn-sm btn-outline';
+        bHub.textContent = '🚀 Pro Hub & Updates';
+        actBox.appendChild(bHub);
       }
 
       if (o.download_token) {

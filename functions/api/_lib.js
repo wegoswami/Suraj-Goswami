@@ -6,6 +6,44 @@
 export const MERCHANT_UPI_ID = 'suraj1461997-3@okhdfcbank';
 export const MERCHANT_NAME = 'Suraj Goswami Digital';
 export const OWNER_WHATSAPP_NUMBER = '917289056643';
+export const SUPPORT_EMAIL = 'suraj@surajgoswami.pro';
+export const SITE_ORIGIN = 'https://surajgoswami.pro';
+
+export function escapeHtml(val) {
+  return String(val == null ? '' : val)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+export function isValidCustomerEmail(val) {
+  const s = String(val || '').trim().toLowerCase();
+  if (!s || s.length > 120 || /[\r\n]/.test(s)) return false;
+  if (s === SUPPORT_EMAIL) return false;
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s);
+}
+
+export function maskEmail(val) {
+  const s = String(val || '').trim();
+  if (!isValidCustomerEmail(s)) return '';
+  const [local, domain] = s.split('@');
+  const head = local.slice(0, Math.min(2, local.length));
+  return `${head}***@${domain}`;
+}
+
+export function buildCustomerPortalUrl(orderId, order, origin = SITE_ORIGIN) {
+  const base = String(origin || SITE_ORIGIN).replace(/\/+$/, '');
+  const qs = new URLSearchParams();
+  if (order?.license_key) qs.set('key', String(order.license_key).toUpperCase());
+  if (orderId) qs.set('order', String(orderId));
+  const query = qs.toString();
+  if (order?.license_key || isProSoftwareProduct(order?.product, order?.items)) {
+    return `${base}/software.html${query ? '?' + query : ''}#my-pro-hub`;
+  }
+  return `${base}/payment.html${query ? '?' + query : ''}`;
+}
 
 export const PROMO_COUPONS = {
   FIRST10: { pct: 10, label: '10% First Order Discount' },
@@ -336,6 +374,15 @@ export async function kvPutOrder(env, orderId, order) {
         await kv.put(`phone:${last10}`, JSON.stringify(list.slice(0, 20)));
       }
     }
+    const rawCustEmail = String(order?.customer?.email || '').trim().toLowerCase();
+    if (isValidCustomerEmail(rawCustEmail)) {
+      const eRaw = await kv.get(`email:${rawCustEmail}`);
+      const eList = eRaw ? JSON.parse(eRaw) : [];
+      if (!eList.includes(orderId)) {
+        eList.unshift(orderId);
+        await kv.put(`email:${rawCustEmail}`, JSON.stringify(eList.slice(0, 20)));
+      }
+    }
     if (order.utr) {
       await kv.put(`utr:${String(order.utr).toUpperCase()}`, orderId);
     }
@@ -348,6 +395,7 @@ export async function kvPutOrder(env, orderId, order) {
         product: order.product || 'Pro Software License',
         expires_at: order.license_expires_at || '',
         customer_name: order?.customer?.name || 'Customer',
+        customer_email: isValidCustomerEmail(rawCustEmail) ? rawCustEmail : '',
         status: 'active',
         created_at: order.verified_at || order.created || formatDateTime(),
       };
@@ -397,7 +445,165 @@ export async function kvGetOrdersByPhone(env, last10) {
   }
 }
 
-export async function notifyOwnerEdge(env, orderId, order) {
+export async function kvGetOrdersByEmail(env, rawEmail) {
+  const kv = env?.SGD_ORDERS;
+  const cleanEmail = String(rawEmail || '').trim().toLowerCase();
+  if (!kv || !cleanEmail) return [];
+  try {
+    const raw = await kv.get(`email:${cleanEmail}`);
+    const ids = raw ? JSON.parse(raw) : [];
+    const results = [];
+    for (const id of ids.slice(0, 20)) {
+      const ord = await kvGetOrder(env, id);
+      if (ord) results.push([id, ord]);
+    }
+    return results;
+  } catch {
+    return [];
+  }
+}
+
+export function buildCustomerOrderEmailHtml(orderId, order, baseOrigin = SITE_ORIGIN) {
+  const origin = String(baseOrigin || SITE_ORIGIN).replace(/\/+$/, '');
+  const custName = escapeHtml(order?.customer?.name || 'Valued Customer');
+  const product = escapeHtml(order?.product || 'Digital Service / Pro Software');
+  const amt = Math.round(Number(order?.amount || 0));
+  const payRef = escapeHtml(order?.payment_id || order?.utr || orderId);
+  const portalUrl = buildCustomerPortalUrl(orderId, order, origin);
+  const hasLic = Boolean(order?.license_key);
+  const licKey = escapeHtml(order?.license_key || '');
+  const planLabel = order?.license_plan === 'premium_monthly' ? 'Monthly Pro (30 Days)' : 'Yearly Pro (365 Days)';
+  const expText = order?.license_expires_at
+    ? escapeHtml(new Date(order.license_expires_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }))
+    : 'Active';
+
+  const softwareBlock = hasLic
+    ? `<div style="margin:20px 0;padding:18px;border-radius:12px;background:#0F172A;border:1px solid #10B981;">
+        <div style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:0.08em;color:#10B981;margin-bottom:8px;">Your Pro License Key (PC &amp; Android)</div>
+        <div style="font-family:monospace;font-size:20px;font-weight:800;letter-spacing:0.06em;color:#FFFFFF;background:#1E293B;padding:12px 14px;border-radius:8px;border:1px solid #334155;">${licKey}</div>
+        <div style="margin-top:10px;font-size:13px;color:#CBD5E1;">Plan: <strong>${escapeHtml(planLabel)}</strong> &middot; Valid Until: <strong>${expText}</strong></div>
+        <div style="margin-top:14px;font-size:13px;color:#94A3B8;line-height:1.5;">Open <strong>Settings &rarr; Pro Key</strong> inside Hybrid Anime AI (PC) or Anime Buddy (Android) and paste your key above to unlock Cloud AI, Vision, PDF Q&amp;A, Live Search &amp; Screen Control.</div>
+        <div style="margin-top:16px;">
+          <a href="${origin}/api/download-software?app=hybrid-anime-pc-exe" style="display:inline-block;margin:4px 6px 4px 0;padding:10px 14px;border-radius:8px;background:#2563EB;color:#FFFFFF;text-decoration:none;font-weight:700;font-size:13px;">Download Windows Installer (.exe)</a>
+          <a href="${origin}/api/download-software?app=hybrid-anime-pc-zip" style="display:inline-block;margin:4px 6px 4px 0;padding:10px 14px;border-radius:8px;background:#1E293B;color:#FFFFFF;text-decoration:none;font-weight:700;font-size:13px;border:1px solid #334155;">Portable (.zip)</a>
+          <a href="${origin}/api/download-software?app=anime-buddy-apk" style="display:inline-block;margin:4px 6px 4px 0;padding:10px 14px;border-radius:8px;background:#059669;color:#FFFFFF;text-decoration:none;font-weight:700;font-size:13px;">Download Android App (.apk)</a>
+        </div>
+        <div style="margin-top:12px;font-size:12px;color:#94A3B8;">Automatic Future Updates: Whenever we publish a new app version, download the latest build anytime from the links above or inside your My Pro Hub.</div>
+      </div>`
+    : '';
+
+  const themeBlock = order?.download_token
+    ? `<div style="margin:18px 0;">
+        <a href="${origin}/api/download-theme?token=${encodeURIComponent(order.download_token)}" style="display:inline-block;padding:12px 18px;border-radius:8px;background:#2563EB;color:#FFFFFF;text-decoration:none;font-weight:700;font-size:14px;">Download SurajRank Pro (ZIP)</a>
+      </div>`
+    : '';
+
+  return `<!DOCTYPE html>
+<html>
+<body style="margin:0;padding:24px;background:#0B1120;color:#F8FAFC;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;">
+  <div style="max-width:600px;margin:0 auto;background:#11192B;border:1px solid #1E293B;border-radius:16px;overflow:hidden;">
+    <div style="padding:24px 26px;background:linear-gradient(135deg,#1D4ED8,#4F46E5);color:#FFFFFF;">
+      <div style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:0.08em;opacity:0.9;">Suraj Goswami Digital</div>
+      <h1 style="margin:6px 0 4px;font-size:22px;">Order Confirmed &amp; Active</h1>
+      <p style="margin:0;font-size:14px;opacity:0.92;">Hi ${custName}, thank you! Here is everything you need automatically.</p>
+    </div>
+    <div style="padding:24px 26px;">
+      <table style="width:100%;border-collapse:collapse;font-size:14px;color:#E2E8F0;">
+        <tr><td style="padding:8px 0;color:#94A3B8;">Product / Plan</td><td style="padding:8px 0;text-align:right;font-weight:700;">${product}</td></tr>
+        <tr><td style="padding:8px 0;color:#94A3B8;">Order ID</td><td style="padding:8px 0;text-align:right;font-family:monospace;">${escapeHtml(orderId)}</td></tr>
+        <tr><td style="padding:8px 0;color:#94A3B8;">Payment Ref</td><td style="padding:8px 0;text-align:right;font-family:monospace;">${payRef}</td></tr>
+        <tr><td style="padding:8px 0;color:#94A3B8;">Amount Paid</td><td style="padding:8px 0;text-align:right;font-weight:800;color:#10B981;">&#8377;${amt.toLocaleString('en-IN')}</td></tr>
+      </table>
+      ${softwareBlock}
+      ${themeBlock}
+      <div style="margin-top:20px;text-align:center;">
+        <a href="${escapeHtml(portalUrl)}" style="display:inline-block;padding:12px 22px;border-radius:10px;background:#0EA5E9;color:#FFFFFF;text-decoration:none;font-weight:700;font-size:14px;">Open My Pro Hub &amp; Latest Updates &rarr;</a>
+      </div>
+      <p style="margin:20px 0 0;font-size:12px;color:#94A3B8;line-height:1.6;">Bookmark your My Pro Hub link or save this email. You can recover your Pro Key and download future updates anytime using your email, Order ID, or Pro Key.<br>Support: <a href="https://wa.me/${OWNER_WHATSAPP_NUMBER}" style="color:#38BDF8;">WhatsApp +91 72890 56643</a> &middot; ${SUPPORT_EMAIL}</p>
+    </div>
+  </div>
+</body>
+</html>`;
+}
+
+export async function sendCustomerOrderEmail(env, orderId, order, baseOrigin = SITE_ORIGIN, overrideEmail = '') {
+  const targetEmail = isValidCustomerEmail(overrideEmail)
+    ? String(overrideEmail).trim().toLowerCase()
+    : isValidCustomerEmail(order?.customer?.email)
+      ? String(order.customer.email).trim().toLowerCase()
+      : '';
+
+  if (!targetEmail) {
+    return { ok: false, configured: false, sent: false, reason: 'no_customer_email' };
+  }
+
+  const resendKey = String(env?.RESEND_API_KEY || '').trim();
+  const brevoKey = String(env?.BREVO_API_KEY || '').trim();
+  if (!resendKey && !brevoKey) {
+    return { ok: false, configured: false, sent: false, reason: 'email_provider_not_configured' };
+  }
+
+  const subject = order?.license_key
+    ? `Your Pro License Key & Downloads — ${order.product || 'Hybrid Anime AI / Anime Buddy'}`
+    : `Order Confirmed (${orderId}) — Suraj Goswami Digital`;
+  const html = buildCustomerOrderEmailHtml(orderId, order, baseOrigin);
+
+  if (resendKey) {
+    try {
+      const fromAddr = String(env?.RESEND_FROM || '').trim() || `Suraj Goswami Digital <orders@surajgoswami.pro>`;
+      const r = await fetch('https://api.resend.com/emails', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${resendKey}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          from: fromAddr,
+          to: [targetEmail],
+          reply_to: SUPPORT_EMAIL,
+          subject,
+          html,
+        }),
+      });
+      if (r.ok) {
+        return { ok: true, configured: true, sent: true, to: targetEmail, provider: 'resend' };
+      }
+      const errData = await r.json().catch(() => null);
+      return { ok: false, configured: true, sent: false, provider: 'resend', error: errData?.message || `HTTP ${r.status}` };
+    } catch (err) {
+      return { ok: false, configured: true, sent: false, provider: 'resend', error: err?.message || 'network_error' };
+    }
+  }
+
+  if (brevoKey) {
+    try {
+      const senderEmail = String(env?.RESEND_FROM || '').match(/<([^>]+)>/)?.[1] || SUPPORT_EMAIL;
+      const r = await fetch('https://api.brevo.com/v3/smtp/email', {
+        method: 'POST',
+        headers: {
+          'api-key': brevoKey,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          sender: { name: MERCHANT_NAME, email: senderEmail },
+          to: [{ email: targetEmail, name: order?.customer?.name || 'Customer' }],
+          subject,
+          htmlContent: html,
+        }),
+      });
+      if (r.ok) {
+        return { ok: true, configured: true, sent: true, to: targetEmail, provider: 'brevo' };
+      }
+      return { ok: false, configured: true, sent: false, provider: 'brevo', error: `HTTP ${r.status}` };
+    } catch (err) {
+      return { ok: false, configured: true, sent: false, provider: 'brevo', error: err?.message || 'network_error' };
+    }
+  }
+
+  return { ok: false, configured: false, sent: false };
+}
+
+export async function notifyOwnerEdge(env, orderId, order, baseOrigin = SITE_ORIGIN) {
   const text = buildOrderWhatsAppText(orderId, order);
   const tasks = [];
   const callMeBotKey = String(env?.CALLMEBOT_APIKEY || '').trim();
@@ -415,6 +621,15 @@ export async function notifyOwnerEdge(env, orderId, order) {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ event: 'order_update', order_id: orderId, order, whatsapp_text: text }),
+      }).catch(() => {})
+    );
+  }
+  if (order?.status === 'paid' && !order?.email_sent && isValidCustomerEmail(order?.customer?.email)) {
+    tasks.push(
+      sendCustomerOrderEmail(env, orderId, order, baseOrigin).then(async (res) => {
+        if (res && res.sent) {
+          await kvPutOrder(env, orderId, { ...order, email_sent: true, email_sent_at: formatDateTime() });
+        }
       }).catch(() => {})
     );
   }

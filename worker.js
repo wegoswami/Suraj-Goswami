@@ -16,6 +16,8 @@ import { onRequestOptions as contactOptions, onRequestPost as contactPost } from
 import { onRequestOptions as saveLeadOptions, onRequestPost as saveLeadPost } from './functions/api/save-lead.js';
 import { onRequestOptions as verifyLicOptions, onRequestGet as verifyLicGet, onRequestPost as verifyLicPost } from './functions/api/verify-license.js';
 import { onRequestGet as downloadSoftwareGet } from './functions/api/download-software.js';
+import { onRequestGet as softwareReleasesGet } from './functions/api/software-releases.js';
+import { onRequestPost as resendLicenseEmailPost } from './functions/api/resend-license-email.js';
 
 const REDIRECTS = {
   '/web-development': '/blogs/web-development-services-complete-guide-for-modern-businesses.html',
@@ -64,6 +66,12 @@ export default {
     }
     if (pathname === '/api/download-software' && (method === 'GET' || method === 'HEAD')) {
       return downloadSoftwareGet(fnCtx);
+    }
+    if (pathname === '/api/software-releases' && method === 'GET') {
+      return softwareReleasesGet(fnCtx);
+    }
+    if (pathname === '/api/resend-license-email' && method === 'POST') {
+      return resendLicenseEmailPost(fnCtx);
     }
     if (pathname === '/api/razorpay-webhook' && method === 'POST') {
       return razorpayWebhookPost(fnCtx);

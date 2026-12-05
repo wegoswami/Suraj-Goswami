@@ -49,6 +49,9 @@
       phone: String(o.phone || cust.phone || '—'),
       email: String(o.email || cust.email || ''),
       note: String(o.note || cust.note || ''),
+      licenseKey: String(o.licenseKey || o.license_key || ''),
+      licensePlan: String(o.licensePlan || o.license_plan || ''),
+      licenseExpiresAt: String(o.licenseExpiresAt || o.license_expires_at || ''),
     };
   }
 
@@ -123,6 +126,11 @@
           <p>Order ID: <strong style="font-family:monospace;">${esc(d.orderId)}</strong><br>Pay / UTR ID: <strong style="font-family:monospace;">${esc(d.paymentId)}</strong><br>Method: ${esc(d.method)}</p>
         </div>
       </div>
+      ${d.licenseKey ? `<div style="margin-bottom:18px;padding:14px 16px;border-radius:10px;background:#ECFDF5;border:1px solid #10B981;">
+        <div style="font-size:0.72rem;text-transform:uppercase;letter-spacing:0.08em;color:#047857;font-weight:700;margin-bottom:4px;">Pro License Key (PC &amp; Android)</div>
+        <div style="font-family:monospace;font-size:1.05rem;font-weight:800;color:#0F172A;letter-spacing:0.05em;">${esc(d.licenseKey)}</div>
+        <div style="font-size:0.78rem;color:#065F46;margin-top:4px;">Portal &amp; Future Updates: surajgoswami.pro/software.html#my-pro-hub</div>
+      </div>` : ''}
       <table>
         <thead><tr><th>Service / Package</th><th style="text-align:center;">Qty</th><th style="text-align:right;">Amount</th></tr></thead>
         <tbody>
@@ -179,6 +187,13 @@
     }
     lines.push('------------------------------------------');
     lines.push(`TOTAL PAID  : ${formatINR(d.amount)}`);
+    if (d.licenseKey) {
+      lines.push('------------------------------------------');
+      lines.push(`PRO KEY     : ${d.licenseKey}`);
+      if (d.licensePlan) lines.push(`PLAN        : ${d.licensePlan}`);
+      if (d.licenseExpiresAt) lines.push(`VALID UNTIL : ${d.licenseExpiresAt}`);
+      lines.push('PORTAL/UPDATES: https://surajgoswami.pro/software.html#my-pro-hub');
+    }
     lines.push('==========================================');
     return lines.join('\n');
   }

@@ -110,7 +110,7 @@ const lookupRateLimit = createRateLimiter(
 );
 
 app.use(['/api/admin/login', '/api/admin/claim'], authRateLimit);
-app.use(['/api/order-lookup', '/assets/php/order-lookup.php'], lookupRateLimit);
+app.use(['/api/order-lookup', '/assets/php/order-lookup.php', '/api/resend-license-email'], lookupRateLimit);
 app.use(['/api/contact', '/assets/php/contact.php', '/api/save-lead', '/assets/php/save-lead.php', '/api/create-order', '/assets/php/create-order.php', '/api/upi-submit', '/assets/php/upi-submit.php', '/api/upi-intent', '/assets/php/upi-intent.php'], publicWriteRateLimit);
 
 // ─── Data Persistence Helpers (in-memory + server-side JSON store) ───────────
@@ -525,6 +525,185 @@ async function notifyOwnerWhatsApp(orderId, order) {
   }
 }
 
+const SUPPORT_EMAIL_ADDR = 'suraj@surajgoswami.pro';
+const SITE_ORIGIN_URL = 'https://surajgoswami.pro';
+
+function escapeHtmlEmail(val) {
+  return String(val == null ? '' : val)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function isValidCustomerEmail(val) {
+  const s = String(val || '').trim().toLowerCase();
+  if (!s || s.length > 120 || /[\r\n]/.test(s)) return false;
+  if (s === SUPPORT_EMAIL_ADDR) return false;
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s);
+}
+
+function maskEmailAddr(val) {
+  const s = String(val || '').trim();
+  if (!isValidCustomerEmail(s)) return '';
+  const [local, domain] = s.split('@');
+  const head = local.slice(0, Math.min(2, local.length));
+  return `${head}***@${domain}`;
+}
+
+function buildCustomerPortalUrl(orderId, order, origin = SITE_ORIGIN_URL) {
+  const base = String(origin || SITE_ORIGIN_URL).replace(/\/+$/, '');
+  const qs = new URLSearchParams();
+  if (order?.license_key) qs.set('key', String(order.license_key).toUpperCase());
+  if (orderId) qs.set('order', String(orderId));
+  const query = qs.toString();
+  const isSw = Boolean(order?.license_key) || /hybrid\s*anime|anime\s*buddy|pro\s*key|software\s*license/.test(String(order?.product || '').toLowerCase());
+  if (isSw) {
+    return `${base}/software.html${query ? '?' + query : ''}#my-pro-hub`;
+  }
+  return `${base}/payment.html${query ? '?' + query : ''}`;
+}
+
+function buildCustomerOrderEmailHtml(orderId, order, baseOrigin = SITE_ORIGIN_URL) {
+  const origin = String(baseOrigin || SITE_ORIGIN_URL).replace(/\/+$/, '');
+  const custName = escapeHtmlEmail(order?.customer?.name || 'Valued Customer');
+  const product = escapeHtmlEmail(order?.product || 'Digital Service / Pro Software');
+  const amt = Math.round(Number(order?.amount || 0));
+  const payRef = escapeHtmlEmail(order?.payment_id || order?.utr || orderId);
+  const portalUrl = buildCustomerPortalUrl(orderId, order, origin);
+  const hasLic = Boolean(order?.license_key);
+  const licKey = escapeHtmlEmail(order?.license_key || '');
+  const planLabel = order?.license_plan === 'premium_monthly' ? 'Monthly Pro (30 Days)' : 'Yearly Pro (365 Days)';
+  const expText = order?.license_expires_at
+    ? escapeHtmlEmail(new Date(order.license_expires_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }))
+    : 'Active';
+
+  const softwareBlock = hasLic
+    ? `<div style="margin:20px 0;padding:18px;border-radius:12px;background:#0F172A;border:1px solid #10B981;">
+        <div style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:0.08em;color:#10B981;margin-bottom:8px;">Your Pro License Key (PC &amp; Android)</div>
+        <div style="font-family:monospace;font-size:20px;font-weight:800;letter-spacing:0.06em;color:#FFFFFF;background:#1E293B;padding:12px 14px;border-radius:8px;border:1px solid #334155;">${licKey}</div>
+        <div style="margin-top:10px;font-size:13px;color:#CBD5E1;">Plan: <strong>${escapeHtmlEmail(planLabel)}</strong> &middot; Valid Until: <strong>${expText}</strong></div>
+        <div style="margin-top:14px;font-size:13px;color:#94A3B8;line-height:1.5;">Open <strong>Settings &rarr; Pro Key</strong> inside Hybrid Anime AI (PC) or Anime Buddy (Android) and paste your key above.</div>
+        <div style="margin-top:16px;">
+          <a href="${origin}/api/download-software?app=hybrid-anime-pc-exe" style="display:inline-block;margin:4px 6px 4px 0;padding:10px 14px;border-radius:8px;background:#2563EB;color:#FFFFFF;text-decoration:none;font-weight:700;font-size:13px;">Download Windows Installer (.exe)</a>
+          <a href="${origin}/api/download-software?app=hybrid-anime-pc-zip" style="display:inline-block;margin:4px 6px 4px 0;padding:10px 14px;border-radius:8px;background:#1E293B;color:#FFFFFF;text-decoration:none;font-weight:700;font-size:13px;border:1px solid #334155;">Portable (.zip)</a>
+          <a href="${origin}/api/download-software?app=anime-buddy-apk" style="display:inline-block;margin:4px 6px 4px 0;padding:10px 14px;border-radius:8px;background:#059669;color:#FFFFFF;text-decoration:none;font-weight:700;font-size:13px;">Download Android App (.apk)</a>
+        </div>
+        <div style="margin-top:12px;font-size:12px;color:#94A3B8;">Future updates always stream automatically from these same links and inside your My Pro Hub.</div>
+      </div>`
+    : '';
+
+  const themeBlock = order?.download_token
+    ? `<div style="margin:18px 0;">
+        <a href="${origin}/api/download-theme?token=${encodeURIComponent(order.download_token)}" style="display:inline-block;padding:12px 18px;border-radius:8px;background:#2563EB;color:#FFFFFF;text-decoration:none;font-weight:700;font-size:14px;">Download SurajRank Pro (ZIP)</a>
+      </div>`
+    : '';
+
+  return `<!DOCTYPE html>
+<html>
+<body style="margin:0;padding:24px;background:#0B1120;color:#F8FAFC;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;">
+  <div style="max-width:600px;margin:0 auto;background:#11192B;border:1px solid #1E293B;border-radius:16px;overflow:hidden;">
+    <div style="padding:24px 26px;background:linear-gradient(135deg,#1D4ED8,#4F46E5);color:#FFFFFF;">
+      <div style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:0.08em;opacity:0.9;">Suraj Goswami Digital</div>
+      <h1 style="margin:6px 0 4px;font-size:22px;">Order Confirmed &amp; Active</h1>
+      <p style="margin:0;font-size:14px;opacity:0.92;">Hi ${custName}, thank you! Here is everything you need automatically.</p>
+    </div>
+    <div style="padding:24px 26px;">
+      <table style="width:100%;border-collapse:collapse;font-size:14px;color:#E2E8F0;">
+        <tr><td style="padding:8px 0;color:#94A3B8;">Product / Plan</td><td style="padding:8px 0;text-align:right;font-weight:700;">${product}</td></tr>
+        <tr><td style="padding:8px 0;color:#94A3B8;">Order ID</td><td style="padding:8px 0;text-align:right;font-family:monospace;">${escapeHtmlEmail(orderId)}</td></tr>
+        <tr><td style="padding:8px 0;color:#94A3B8;">Payment Ref</td><td style="padding:8px 0;text-align:right;font-family:monospace;">${payRef}</td></tr>
+        <tr><td style="padding:8px 0;color:#94A3B8;">Amount Paid</td><td style="padding:8px 0;text-align:right;font-weight:800;color:#10B981;">&#8377;${amt.toLocaleString('en-IN')}</td></tr>
+      </table>
+      ${softwareBlock}
+      ${themeBlock}
+      <div style="margin-top:20px;text-align:center;">
+        <a href="${escapeHtmlEmail(portalUrl)}" style="display:inline-block;padding:12px 22px;border-radius:10px;background:#0EA5E9;color:#FFFFFF;text-decoration:none;font-weight:700;font-size:14px;">Open My Pro Hub &amp; Latest Updates &rarr;</a>
+      </div>
+      <p style="margin:20px 0 0;font-size:12px;color:#94A3B8;line-height:1.6;">Support: <a href="https://wa.me/${OWNER_WHATSAPP_NUMBER}" style="color:#38BDF8;">WhatsApp +91 72890 56643</a> &middot; ${SUPPORT_EMAIL_ADDR}</p>
+    </div>
+  </div>
+</body>
+</html>`;
+}
+
+async function sendCustomerOrderEmail(orderId, order, baseOrigin = SITE_ORIGIN_URL, overrideEmail = '') {
+  const targetEmail = isValidCustomerEmail(overrideEmail)
+    ? String(overrideEmail).trim().toLowerCase()
+    : isValidCustomerEmail(order?.customer?.email)
+      ? String(order.customer.email).trim().toLowerCase()
+      : '';
+
+  if (!targetEmail) {
+    return { ok: false, configured: false, sent: false, reason: 'no_customer_email' };
+  }
+
+  const resendKey = String(process.env.RESEND_API_KEY || '').trim();
+  const brevoKey = String(process.env.BREVO_API_KEY || '').trim();
+  if (!resendKey && !brevoKey) {
+    return { ok: false, configured: false, sent: false, reason: 'email_provider_not_configured' };
+  }
+
+  const subject = order?.license_key
+    ? `Your Pro License Key & Downloads — ${order.product || 'Hybrid Anime AI / Anime Buddy'}`
+    : `Order Confirmed (${orderId}) — Suraj Goswami Digital`;
+  const html = buildCustomerOrderEmailHtml(orderId, order, baseOrigin);
+
+  if (resendKey) {
+    try {
+      const fromAddr = String(process.env.RESEND_FROM || '').trim() || 'Suraj Goswami Digital <orders@surajgoswami.pro>';
+      const r = await fetch('https://api.resend.com/emails', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${resendKey}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          from: fromAddr,
+          to: [targetEmail],
+          reply_to: SUPPORT_EMAIL_ADDR,
+          subject,
+          html,
+        }),
+      });
+      if (r.ok) {
+        return { ok: true, configured: true, sent: true, to: targetEmail, provider: 'resend' };
+      }
+      const errData = await r.json().catch(() => null);
+      return { ok: false, configured: true, sent: false, provider: 'resend', error: errData?.message || `HTTP ${r.status}` };
+    } catch (err) {
+      return { ok: false, configured: true, sent: false, provider: 'resend', error: err?.message || 'network_error' };
+    }
+  }
+
+  if (brevoKey) {
+    try {
+      const senderEmail = String(process.env.RESEND_FROM || '').match(/<([^>]+)>/)?.[1] || SUPPORT_EMAIL_ADDR;
+      const r = await fetch('https://api.brevo.com/v3/smtp/email', {
+        method: 'POST',
+        headers: {
+          'api-key': brevoKey,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          sender: { name: MERCHANT_NAME, email: senderEmail },
+          to: [{ email: targetEmail, name: order?.customer?.name || 'Customer' }],
+          subject,
+          htmlContent: html,
+        }),
+      });
+      if (r.ok) {
+        return { ok: true, configured: true, sent: true, to: targetEmail, provider: 'brevo' };
+      }
+      return { ok: false, configured: true, sent: false, provider: 'brevo', error: `HTTP ${r.status}` };
+    } catch (err) {
+      return { ok: false, configured: true, sent: false, provider: 'brevo', error: err?.message || 'network_error' };
+    }
+  }
+  return { ok: false, configured: false, sent: false };
+}
+
 // ─── Migrated PHP Endpoints ──────────────────────────────────────────────────
 
 // POST /api/contact (and legacy /assets/php/contact.php)
@@ -740,7 +919,14 @@ app.post(['/api/create-order', '/assets/php/create-order.php'], async (req, res)
       body: JSON.stringify({
         amount: amountPaise,
         currency: 'INR',
-        notes: { product, customer_name: customerName, phone: customerPhone, coupon: coupon || 'none' },
+        notes: {
+          product: product.slice(0, 120),
+          customer_name: customerName.slice(0, 80),
+          phone: customerPhone.slice(0, 24),
+          email: customerEmail.slice(0, 80),
+          note: customerNote.slice(0, 120),
+          coupon: coupon || 'none',
+        },
       }),
     });
 
@@ -867,6 +1053,7 @@ function finalizePaidOrder(orderId, paymentId, extraMeta = {}) {
         product: savedOrder.product,
         expires_at: expiresAt,
         customer_name: savedOrder.customer?.name || 'Customer',
+        customer_email: isValidCustomerEmail(savedOrder.customer?.email) ? String(savedOrder.customer.email).trim().toLowerCase() : '',
         status: 'active',
         created_at: nowStr,
       };
@@ -900,12 +1087,22 @@ function finalizePaidOrder(orderId, paymentId, extraMeta = {}) {
   }
 
   const shouldNotify = !savedOrder.owner_notified;
+  const shouldEmail = !savedOrder.email_sent && isValidCustomerEmail(savedOrder.customer?.email);
   savedOrder.owner_notified = true;
   ordersStore[orderId] = savedOrder;
   saveJsonStore('orders.json', ordersStore);
 
   if (shouldNotify) {
     notifyOwnerWhatsApp(orderId, savedOrder);
+  }
+  if (shouldEmail) {
+    sendCustomerOrderEmail(orderId, savedOrder).then((emailRes) => {
+      if (emailRes && emailRes.sent && ordersStore[orderId]) {
+        ordersStore[orderId].email_sent = true;
+        ordersStore[orderId].email_sent_at = formatDateTime();
+        saveJsonStore('orders.json', ordersStore);
+      }
+    }).catch(() => {});
   }
   return savedOrder;
 }
@@ -1043,16 +1240,20 @@ app.get(['/api/order-status', '/assets/php/order-status.php'], async (req, res) 
   });
 });
 
-// GET /api/order-lookup (Customer Order Tracking by Order ID or 10-digit Mobile Number)
+// GET /api/order-lookup (Customer Order Tracking by Order ID, Email, Pro Key, or 10-digit Mobile Number)
 app.get(['/api/order-lookup', '/assets/php/order-lookup.php'], async (req, res) => {
   res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
   const q = String(req.query?.q || '').trim();
-  if (!q || q.length < 6 || q.length > 64) {
-    return res.status(400).json({ success: false, msg: 'Enter a valid Order ID or 10-digit WhatsApp number.' });
+  if (!q || q.length < 6 || q.length > 120) {
+    return res.status(400).json({ success: false, msg: 'Enter a valid Order ID, Email, Pro Key, or 10-digit WhatsApp number.' });
   }
 
   const cleanDigits = q.replace(/\D/g, '');
+  const upperQ = q.toUpperCase();
+  const lowerQ = q.toLowerCase();
   const isOrderIdQuery = /^(order_|upi_)[a-zA-Z0-9_-]{4,60}$/.test(q);
+  const isLicKeyQuery = /^EV-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(upperQ);
+  const isEmailQuery = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(lowerQ);
   const matches = [];
 
   if (isOrderIdQuery) {
@@ -1071,6 +1272,39 @@ app.get(['/api/order-lookup', '/assets/php/order-lookup.php'], async (req, res) 
     }
     if (ord) {
       matches.push([q, ord]);
+    }
+  } else if (isLicKeyQuery) {
+    const lic = licensesStore[upperQ] || null;
+    if (lic) {
+      let ord = lic.order_id ? ordersStore[lic.order_id] : null;
+      if (!ord) {
+        ord = {
+          product: lic.product || 'Pro Software License',
+          status: lic.status === 'active' ? 'paid' : 'expired',
+          amount: lic.plan === 'premium_monthly' ? 149 : 999,
+          method: 'razorpay',
+          customer: {
+            name: lic.customer_name || 'Client',
+            phone: '',
+            email: lic.customer_email || '',
+          },
+          created: lic.created_at || '',
+          verified_at: lic.created_at || '',
+          license_key: lic.key,
+          license_plan: lic.plan || 'premium_yearly',
+          license_expires_at: lic.expires_at || null,
+        };
+      }
+      matches.push([lic.order_id || lic.key, ord]);
+    }
+  } else if (isEmailQuery) {
+    if (isValidCustomerEmail(lowerQ)) {
+      for (const [id, ord] of Object.entries(ordersStore)) {
+        if (!ord || typeof ord !== 'object') continue;
+        if (String(ord.customer?.email || '').trim().toLowerCase() === lowerQ) {
+          matches.push([id, ord]);
+        }
+      }
     }
   } else if (cleanDigits.length >= 10) {
     const targetLast10 = cleanDigits.slice(-10);
@@ -1094,7 +1328,7 @@ app.get(['/api/order-lookup', '/assets/php/order-lookup.php'], async (req, res) 
       }
     }
   } else {
-    return res.status(400).json({ success: false, msg: 'Enter full Order ID (order_... / upi_...) or 10-digit mobile number.' });
+    return res.status(400).json({ success: false, msg: 'Enter Order ID, Email, Pro Key (EV-...), or 10-digit WhatsApp number.' });
   }
 
   matches.sort((a, b) => String(b[1]?.created || '').localeCompare(String(a[1]?.created || '')));
@@ -1114,6 +1348,8 @@ app.get(['/api/order-lookup', '/assets/php/order-lookup.php'], async (req, res) 
     customer: {
       name: o.customer?.name || 'Client',
       phone: o.customer?.phone || '',
+      email_masked: maskEmailAddr(o.customer?.email || ''),
+      has_email: isValidCustomerEmail(o.customer?.email || ''),
       note: o.customer?.note || '',
     },
     created: o.created || '',
@@ -1122,11 +1358,125 @@ app.get(['/api/order-lookup', '/assets/php/order-lookup.php'], async (req, res) 
     license_key: o.license_key || null,
     license_plan: o.license_plan || null,
     license_expires_at: o.license_expires_at || null,
+    portal_url: buildCustomerPortalUrl(id, o),
     whatsapp_url: buildOrderWhatsAppUrl(id, o),
     whatsapp_text: buildOrderWhatsAppText(id, o),
   }));
 
   return res.json({ success: true, orders: results });
+});
+
+app.post('/api/resend-license-email', async (req, res) => {
+  const data = req.body || {};
+  const rawKey = String(data.key || '').trim().toUpperCase();
+  const rawOrderId = String(data.order_id || '').trim();
+  const rawEmail = String(data.email || '').trim().toLowerCase();
+  const evRx = /^EV-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}$/;
+
+  let orderId = '';
+  let order = null;
+  let verifiedByKey = false;
+
+  if (evRx.test(rawKey)) {
+    const lic = licensesStore[rawKey];
+    if (lic && lic.status === 'active') {
+      verifiedByKey = true;
+      orderId = lic.order_id || rawOrderId || rawKey;
+      order = (lic.order_id && ordersStore[lic.order_id]) || {
+        product: lic.product || 'Pro Software License',
+        status: 'paid',
+        amount: lic.plan === 'premium_monthly' ? 149 : 999,
+        license_key: lic.key,
+        license_plan: lic.plan || 'premium_yearly',
+        license_expires_at: lic.expires_at || '',
+        customer: { name: lic.customer_name || 'Customer', email: lic.customer_email || '' },
+        created: lic.created_at || formatDateTime(),
+      };
+    }
+  }
+
+  if (!order && /^(order_|upi_)[a-zA-Z0-9_-]{4,60}$/.test(rawOrderId)) {
+    const ord = ordersStore[rawOrderId];
+    if (ord && ord.status === 'paid') {
+      orderId = rawOrderId;
+      order = ord;
+      if (rawKey && ord.license_key && String(ord.license_key).toUpperCase() === rawKey) {
+        verifiedByKey = true;
+      }
+    }
+  }
+
+  if (!order) {
+    return res.status(404).json({ success: false, msg: 'Active paid order or Pro License Key not found. Verify your Order ID or EV-... key first.' });
+  }
+
+  const storedEmail = isValidCustomerEmail(order?.customer?.email)
+    ? String(order.customer.email).trim().toLowerCase()
+    : '';
+  const requestedEmail = isValidCustomerEmail(rawEmail) ? rawEmail : '';
+
+  let destinationEmail = '';
+  if (requestedEmail) {
+    if (verifiedByKey || (storedEmail && storedEmail === requestedEmail) || !order.license_key) {
+      destinationEmail = requestedEmail;
+    } else {
+      return res.status(403).json({ success: false, msg: 'Please include your EV-... Pro License Key to send details to a new email address.' });
+    }
+  } else if (storedEmail) {
+    destinationEmail = storedEmail;
+  }
+
+  const portalUrl = buildCustomerPortalUrl(orderId, order);
+  if (!destinationEmail) {
+    return res.status(400).json({
+      success: false,
+      needs_email: true,
+      portal_url: portalUrl,
+      msg: 'Enter your email address to receive your Pro License Key, download links & future update access.',
+    });
+  }
+
+  if (verifiedByKey && !storedEmail && ordersStore[orderId]) {
+    ordersStore[orderId].customer = { ...(ordersStore[orderId].customer || {}), email: destinationEmail };
+    saveJsonStore('orders.json', ordersStore);
+    order = ordersStore[orderId];
+  }
+
+  const sendRes = await sendCustomerOrderEmail(orderId, order, SITE_ORIGIN_URL, destinationEmail);
+  if (sendRes.sent) {
+    if (ordersStore[orderId]) {
+      ordersStore[orderId].email_sent = true;
+      ordersStore[orderId].email_sent_at = formatDateTime();
+      saveJsonStore('orders.json', ordersStore);
+    }
+    return res.json({
+      success: true,
+      email_sent: true,
+      email_configured: true,
+      masked_email: maskEmailAddr(destinationEmail),
+      portal_url: portalUrl,
+      msg: `Pro Key & download links sent automatically to ${maskEmailAddr(destinationEmail)}!`,
+    });
+  }
+
+  if (!sendRes.configured) {
+    return res.json({
+      success: true,
+      email_sent: false,
+      email_configured: false,
+      masked_email: maskEmailAddr(destinationEmail),
+      portal_url: portalUrl,
+      msg: 'Email delivery key is not configured on the server yet — bookmark your My Pro Hub link or download your offline Pro Pass (.txt) below.',
+    });
+  }
+
+  return res.status(502).json({
+    success: false,
+    email_sent: false,
+    email_configured: true,
+    portal_url: portalUrl,
+    msg: 'Could not deliver email right now. Download your Pro Pass (.txt) or bookmark My Pro Hub below.',
+  });
 });
 
 // POST /api/upi-intent (Registers UPI deep-link initiation so auto-fetch polling can track it)
@@ -1536,9 +1886,9 @@ app.get('/api/download-software', async (req, res) => {
           null
         : null;
     for (const apiUrl of [
-      `https://api.github.com/repos/${spec.owner}/${spec.repo}/releases/tags/${spec.tag}`,
       `https://api.github.com/repos/${spec.owner}/${spec.repo}/releases/latest`,
       `https://api.github.com/repos/${spec.owner}/${spec.repo}/releases?per_page=10`,
+      `https://api.github.com/repos/${spec.owner}/${spec.repo}/releases/tags/${spec.tag}`,
     ]) {
       const relRes = await fetch(apiUrl, { headers: ghHeaders });
       if (!relRes.ok) {
@@ -1596,6 +1946,108 @@ app.get('/api/download-software', async (req, res) => {
       res.status(502).type('text/plain').send('Could not fetch release build.');
     }
   }
+});
+
+app.get('/api/software-releases', async (_req, res) => {
+  const token = String(process.env.GITHUB_TOKEN || '').trim().replace(/^["']|["']$/g, '');
+  const specs = {
+    pc: {
+      owner: 'wegoswami',
+      repo: 'anime-ai-pc',
+      name: 'Hybrid Anime AI — Windows PC',
+      fallbackTag: 'v3.25.0',
+      assets: {
+        exe: { appKey: 'hybrid-anime-pc-exe', fallbackSizeMb: 152 },
+        zip: { appKey: 'hybrid-anime-pc-zip', fallbackSizeMb: 224 },
+      },
+    },
+    android: {
+      owner: 'wegoswami',
+      repo: 'anime-ai-android',
+      name: 'Anime Buddy — Android App',
+      fallbackTag: 'v4.22.0',
+      assets: {
+        apk: { appKey: 'anime-buddy-apk', fallbackSizeMb: 1.5 },
+      },
+    },
+  };
+  const fmtMb = (bytes, fallback) => {
+    if (typeof bytes === 'number' && bytes > 0) {
+      const mb = bytes / (1024 * 1024);
+      return mb >= 10 ? `${Math.round(mb)} MB` : `${mb.toFixed(1)} MB`;
+    }
+    return `${fallback} MB`;
+  };
+  const cleanNotes = (body) =>
+    String(body || '')
+      .replace(/```[\s\S]*?```/g, '')
+      .replace(/[#*_`>]/g, '')
+      .replace(/\r/g, '')
+      .split('\n')
+      .map((l) => l.trim())
+      .filter(Boolean)
+      .slice(0, 4)
+      .join(' · ')
+      .slice(0, 260);
+  const fetchOne = async (cfg) => {
+    const fallback = {
+      name: cfg.name,
+      version: cfg.fallbackTag,
+      published_at: '',
+      notes: '',
+      source: 'default',
+      downloads: Object.fromEntries(
+        Object.entries(cfg.assets).map(([ext, meta]) => [
+          ext,
+          { url: `/api/download-software?app=${meta.appKey}`, size_label: `${meta.fallbackSizeMb} MB`, filename: '' },
+        ])
+      ),
+    };
+    if (!token) return fallback;
+    const headers = {
+      Authorization: `Bearer ${token}`,
+      Accept: 'application/vnd.github+json',
+      'User-Agent': 'SurajGoswamiDigital/1.0',
+      'X-GitHub-Api-Version': '2022-11-28',
+    };
+    for (const apiUrl of [
+      `https://api.github.com/repos/${cfg.owner}/${cfg.repo}/releases/latest`,
+      `https://api.github.com/repos/${cfg.owner}/${cfg.repo}/releases?per_page=1`,
+    ]) {
+      try {
+        const r = await fetch(apiUrl, { headers });
+        if (!r.ok) continue;
+        const data = await r.json().catch(() => null);
+        const rel = Array.isArray(data) ? data[0] : data;
+        if (!rel || !rel.tag_name) continue;
+        const assets = Array.isArray(rel.assets) ? rel.assets : [];
+        const downloads = {};
+        for (const [ext, meta] of Object.entries(cfg.assets)) {
+          const found = assets.find((a) => a && typeof a.name === 'string' && a.name.toLowerCase().endsWith('.' + ext));
+          downloads[ext] = {
+            url: `/api/download-software?app=${meta.appKey}`,
+            size_label: fmtMb(found?.size, meta.fallbackSizeMb),
+            filename: found?.name || '',
+          };
+        }
+        return {
+          name: cfg.name,
+          version: String(rel.tag_name).trim(),
+          published_at: String(rel.published_at || ''),
+          notes: cleanNotes(rel.body),
+          source: 'github_live',
+          downloads,
+        };
+      } catch {
+        // fallback
+      }
+    }
+    return fallback;
+  };
+  const [pc, android] = await Promise.all([fetchOne(specs.pc), fetchOne(specs.android)]);
+  res.setHeader('Cache-Control', 'public, max-age=300');
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  return res.json({ success: true, synced_at: new Date().toISOString(), apps: { pc, android } });
 });
 
 // POST /api/publish-post (and legacy /assets/php/publish.php, Admin authenticated)

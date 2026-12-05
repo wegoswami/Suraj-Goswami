@@ -385,12 +385,25 @@
         <div class="receipt-row"><span>Status</span><strong id="receipt-status" style="color:#10B981;">Verified</strong></div>
         <div class="receipt-row"><span>Date</span><strong id="receipt-date">—</strong></div>
       </div>
-      <div id="license-key-box" style="display:none;max-width:560px;margin:0 auto 18px;text-align:left;background:rgba(16,185,129,0.1);border:1px solid rgba(16,185,129,0.45);border-radius:14px;padding:16px 18px;">
+      <div id="license-key-box" style="display:none;max-width:600px;margin:0 auto 20px;text-align:left;background:rgba(16,185,129,0.1);border:1px solid rgba(16,185,129,0.45);border-radius:14px;padding:18px 20px;">
         <div style="font-size:0.78rem;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;color:#10B981;margin-bottom:8px;">🔑 Your Pro License Key (PC &amp; Android)</div>
         <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
           <code id="license-key-val" style="flex:1;min-width:190px;font-family:var(--font-mono,monospace);font-size:1.05rem;font-weight:800;color:var(--text);background:var(--surface);padding:10px 12px;border-radius:8px;border:1px solid var(--border);letter-spacing:0.05em;">EV-XXXX-XXXX-XXXX-XXXX</code>
           <button type="button" id="copy-license-btn" onclick="copyProLicenseKey()" class="btn btn-sm btn-primary" style="white-space:nowrap;">📋 Copy Key</button>
         </div>
+        <div id="license-key-meta" style="font-size:0.78rem;color:#10B981;margin-top:8px;">Saved automatically in your browser Pro Hub.</div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px;margin-top:12px;">
+          <a href="/api/download-software?app=hybrid-anime-pc-exe" class="btn btn-sm btn-outline" style="justify-content:center;">⬇️ Windows (.exe)</a>
+          <a href="/api/download-software?app=hybrid-anime-pc-zip" class="btn btn-sm btn-outline" style="justify-content:center;">📦 Portable (.zip)</a>
+          <a href="/api/download-software?app=anime-buddy-apk" class="btn btn-sm btn-outline" style="justify-content:center;">📱 Android (.apk)</a>
+          <button type="button" onclick="downloadProPassTxt()" class="btn btn-sm btn-outline" style="justify-content:center;">💾 Pro Pass (.txt)</button>
+        </div>
+        <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap;">
+          <input type="email" id="pay-resend-email" class="form-control" placeholder="Email for Pro Key &amp; future updates" style="flex:1;min-width:200px;padding:8px 12px;font-size:0.84rem;">
+          <button type="button" id="pay-resend-btn" onclick="resendProKitEmail()" class="btn btn-sm btn-outline" style="white-space:nowrap;">📧 Email My Pro Kit</button>
+        </div>
+        <div id="pay-resend-msg" style="display:none;font-size:0.78rem;margin-top:6px;"></div>
+        <a id="pay-hub-link" href="software.html#my-pro-hub" class="btn btn-primary btn-sm" style="width:100%;justify-content:center;margin-top:12px;">🚀 Open My Pro Hub &amp; Future Updates →</a>
         <p style="font-size:0.8rem;color:var(--text-muted);margin-top:8px;">App khol kar <strong>⚙ Settings → Pro Key</strong> mein paste karein aur Multi-Cloud AI, Vision, PDF &amp; Voice unlock karein.</p>
       </div>
       <div class="receipt-actions">
@@ -557,7 +570,7 @@
               <input type="tel" id="pay-phone" class="form-control" placeholder="9876543210" required>
             </div>
             <div class="form-group">
-              <label for="pay-email">Email</label>
+              <label for="pay-email">Email (Auto Pro Key + Updates)</label>
               <input type="email" id="pay-email" class="form-control" placeholder="your@email.com">
             </div>
           </div>
@@ -1146,6 +1159,8 @@ async function checkOrderStatusNow(manualTrigger) {
       note: cust.note || meta.note || '',
       downloadToken: statusData.download_token || null,
       licenseKey: statusData.license_key || null,
+      licensePlan: statusData.license_plan || null,
+      licenseExpiresAt: statusData.license_expires_at || null,
       whatsappUrl: statusData.whatsapp_url || '',
       whatsappText: statusData.whatsapp_text || '',
     });
@@ -1218,7 +1233,8 @@ async function initiatePayment(preferredChannel) {
   const name     = document.getElementById('pay-name').value.trim();
   const phone    = document.getElementById('pay-phone').value.trim();
   const rawEmail = document.getElementById('pay-email').value.trim();
-  const email    = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawEmail) ? rawEmail : YOUR_EMAIL;
+  const customerEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawEmail) ? rawEmail : '';
+  const email    = customerEmail || YOUR_EMAIL;
   const note     = document.getElementById('pay-note').value.trim() || currentPlan;
   const isUpiFirst = preferredChannel === 'upi';
 
@@ -1249,7 +1265,7 @@ async function initiatePayment(preferredChannel) {
     coupon: activeCoupon,
     name,
     phone,
-    email,
+    email: customerEmail,
     note,
   });
 
@@ -1319,9 +1335,11 @@ async function initiatePayment(preferredChannel) {
             method: isUpiFirst ? 'Razorpay UPI (Verified)' : 'Razorpay Online',
             statusText: 'Verified & Paid ✅',
             statusColor: '#10B981',
-            name, phone, email, note,
+            name, phone, email: customerEmail, note,
             downloadToken: verify.download_token || null,
             licenseKey: verify.license_key || null,
+            licensePlan: verify.license_plan || null,
+            licenseExpiresAt: verify.license_expires_at || null,
             whatsappUrl: verify.whatsapp_url || '',
             whatsappText: verify.whatsapp_text || '',
           });
@@ -1534,11 +1552,81 @@ function copyProLicenseKey() {
   }).catch(() => {});
 }
 
+function saveProLicenseLocally(entry) {
+  if (!entry || !entry.key) return;
+  try {
+    const raw = JSON.parse(localStorage.getItem('sgd_my_licenses_v1') || '[]');
+    const list = Array.isArray(raw) ? raw.filter((x) => x && x.key !== entry.key) : [];
+    list.unshift(entry);
+    localStorage.setItem('sgd_my_licenses_v1', JSON.stringify(list.slice(0, 15)));
+  } catch {}
+}
+
+function downloadProPassTxt() {
+  if (!lastCompletedOrderObj) return;
+  const o = lastCompletedOrderObj;
+  const lines = [
+    'SURAJ GOSWAMI DIGITAL — PRO SOFTWARE PASS',
+    '==========================================',
+    'Product       : ' + (o.product || 'Hybrid Anime AI / Anime Buddy'),
+    'Pro Key       : ' + (o.licenseKey || ''),
+    'Order ID      : ' + (o.orderId || ''),
+    'Payment Ref   : ' + (o.paymentId || ''),
+    o.licenseExpiresAt ? ('Valid Until   : ' + new Date(o.licenseExpiresAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })) : '',
+    '------------------------------------------',
+    'MY PRO HUB (Auto Updates & Recovery):',
+    'https://surajgoswami.pro/software.html?key=' + encodeURIComponent(o.licenseKey || '') + '&order=' + encodeURIComponent(o.orderId || '') + '#my-pro-hub',
+    '------------------------------------------',
+    'DIRECT LATEST DOWNLOADS:',
+    'Windows Installer (.exe): https://surajgoswami.pro/api/download-software?app=hybrid-anime-pc-exe',
+    'Windows Portable  (.zip): https://surajgoswami.pro/api/download-software?app=hybrid-anime-pc-zip',
+    'Android App       (.apk): https://surajgoswami.pro/api/download-software?app=anime-buddy-apk',
+    '==========================================',
+  ].filter(Boolean).join('\n');
+  const blob = new Blob([lines], { type: 'text/plain;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `Pro-Pass-${o.licenseKey || o.orderId}.txt`;
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(() => { document.body.removeChild(a); URL.revokeObjectURL(url); }, 800);
+}
+
+async function resendProKitEmail() {
+  if (!lastCompletedOrderObj) return;
+  const inp = document.getElementById('pay-resend-email');
+  const msgEl = document.getElementById('pay-resend-msg');
+  const btn = document.getElementById('pay-resend-btn');
+  const email = String(inp?.value || lastCompletedOrderObj.email || '').trim();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    if (msgEl) {
+      msgEl.textContent = 'Enter a valid email address above.';
+      msgEl.style.color = '#F87171';
+      msgEl.style.display = 'block';
+    }
+    return;
+  }
+  if (btn) { btn.disabled = true; btn.textContent = 'Sending...'; }
+  const resp = await postJsonWithFallback('api/resend-license-email', '', {
+    key: lastCompletedOrderObj.licenseKey || '',
+    order_id: lastCompletedOrderObj.orderId || '',
+    email,
+  });
+  if (btn) { btn.disabled = false; btn.textContent = '📧 Email My Pro Kit'; }
+  if (msgEl) {
+    msgEl.textContent = (resp && resp.msg) || 'Could not send email right now.';
+    msgEl.style.color = resp && resp.email_sent ? '#10B981' : '#FBBF24';
+    msgEl.style.display = 'block';
+  }
+}
+
 function onPaymentSuccess(info) {
   if (paymentCompleted) return;
   paymentCompleted = true;
   clearPendingOrderMeta();
   const paymentId = info.paymentId;
+  const custEmail = String(info.email || '').trim();
   lastCompletedOrderObj = {
     orderId: info.orderId || paymentId,
     paymentId: paymentId,
@@ -1549,10 +1637,13 @@ function onPaymentSuccess(info) {
     amount: currentAmount,
     name: info.name || 'Customer',
     phone: info.phone || '',
-    email: info.email || '',
+    email: custEmail,
     note: info.note || '',
     method: info.method || 'Online Payment',
     statusText: info.statusText || 'Confirmed',
+    licenseKey: info.licenseKey || '',
+    licensePlan: info.licensePlan || '',
+    licenseExpiresAt: info.licenseExpiresAt || '',
     status: info.isUpi ? 'pending_verification' : 'paid',
   };
   document.getElementById('payment-section').style.display = 'none';
@@ -1573,11 +1664,38 @@ function onPaymentSuccess(info) {
   const downloadBtn = document.getElementById('theme-download-btn');
   const licBox = document.getElementById('license-key-box');
   const licVal = document.getElementById('license-key-val');
+  const licMeta = document.getElementById('license-key-meta');
+  const hubLink = document.getElementById('pay-hub-link');
+  const resendIn = document.getElementById('pay-resend-email');
   const successNote = document.getElementById('success-note');
   if (licBox && licVal) {
     if (info.licenseKey) {
       licVal.textContent = info.licenseKey;
       licBox.style.display = 'block';
+      saveProLicenseLocally({
+        key: info.licenseKey,
+        orderId: lastCompletedOrderObj.orderId,
+        product: lastCompletedOrderObj.product,
+        plan: info.licensePlan || '',
+        expiresAt: info.licenseExpiresAt || '',
+        email: custEmail,
+        savedAt: new Date().toISOString(),
+      });
+      if (licMeta) {
+        const expStr = info.licenseExpiresAt
+          ? 'Valid until ' + new Date(info.licenseExpiresAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })
+          : 'Active Pro License';
+        const emHint = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(custEmail) && custEmail.toLowerCase() !== YOUR_EMAIL
+          ? ' · Auto-email dispatched to ' + custEmail
+          : ' · Saved in My Pro Hub';
+        licMeta.textContent = expStr + emHint;
+      }
+      if (hubLink) {
+        hubLink.href = `software.html?key=${encodeURIComponent(info.licenseKey)}&order=${encodeURIComponent(lastCompletedOrderObj.orderId)}#my-pro-hub`;
+      }
+      if (resendIn && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(custEmail) && custEmail.toLowerCase() !== YOUR_EMAIL) {
+        resendIn.value = custEmail;
+      }
     } else {
       licBox.style.display = 'none';
     }
@@ -1588,7 +1706,7 @@ function onPaymentSuccess(info) {
     successNote.textContent = 'Neeche button se apni theme ki ZIP file abhi download karo. Saath hi WhatsApp par order confirmation bhej dein.';
   } else if (info.licenseKey) {
     downloadBtn.style.display = 'none';
-    successNote.textContent = 'Payment verified! Upar di gayi Pro License Key copy karke apne app ke Settings → Pro Key mein paste karein.';
+    successNote.textContent = 'Everything is unlocked automatically! Download your app build below, copy your Pro Key, or visit My Pro Hub anytime for updates.';
   } else if (info.isUpi) {
     downloadBtn.style.display = 'none';
     successNote.textContent = 'Aapka UPI UTR record ho gaya hai! Ab WhatsApp par order slip bhejein — 15 min mein project shuru hoga.';

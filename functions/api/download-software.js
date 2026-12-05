@@ -51,9 +51,9 @@ function pickAssetFromList(assets, spec) {
 
 async function resolvePrivateAsset(spec, token) {
   const urls = [
-    `https://api.github.com/repos/${spec.owner}/${spec.repo}/releases/tags/${spec.tag}`,
     `https://api.github.com/repos/${spec.owner}/${spec.repo}/releases/latest`,
     `https://api.github.com/repos/${spec.owner}/${spec.repo}/releases?per_page=10`,
+    `https://api.github.com/repos/${spec.owner}/${spec.repo}/releases/tags/${spec.tag}`,
   ];
 
   let lastStatus = 0;
