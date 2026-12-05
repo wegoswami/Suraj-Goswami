@@ -1512,7 +1512,7 @@ app.get('/api/download-software', async (req, res) => {
   if (!spec) {
     return res.status(400).type('text/plain').send('Invalid software package requested.');
   }
-  const token = String(process.env.GITHUB_TOKEN || '').trim();
+  const token = String(process.env.GITHUB_TOKEN || '').trim().replace(/^["']|["']$/g, '');
   if (!token) {
     return res
       .status(503)
@@ -1527,21 +1527,44 @@ app.get('/api/download-software', async (req, res) => {
   };
   try {
     let asset = null;
+    let lastStatus = 0;
+    let lastMessage = '';
+    const pickAsset = (arr) =>
+      Array.isArray(arr)
+        ? arr.find((a) => a && a.name === spec.filename) ||
+          arr.find((a) => a && typeof a.name === 'string' && a.name.toLowerCase().endsWith(spec.ext)) ||
+          null
+        : null;
     for (const apiUrl of [
       `https://api.github.com/repos/${spec.owner}/${spec.repo}/releases/tags/${spec.tag}`,
       `https://api.github.com/repos/${spec.owner}/${spec.repo}/releases/latest`,
+      `https://api.github.com/repos/${spec.owner}/${spec.repo}/releases?per_page=10`,
     ]) {
       const relRes = await fetch(apiUrl, { headers: ghHeaders });
-      if (!relRes.ok) continue;
+      if (!relRes.ok) {
+        lastStatus = relRes.status;
+        const errBody = await relRes.json().catch(() => null);
+        if (errBody && errBody.message) lastMessage = String(errBody.message);
+        continue;
+      }
       const rel = await relRes.json().catch(() => null);
-      const assets = Array.isArray(rel?.assets) ? rel.assets : [];
-      asset =
-        assets.find((a) => a && a.name === spec.filename) ||
-        assets.find((a) => a && typeof a.name === 'string' && a.name.toLowerCase().endsWith(spec.ext)) ||
-        null;
+      if (Array.isArray(rel)) {
+        for (const r of rel) {
+          asset = pickAsset(r?.assets);
+          if (asset) break;
+        }
+      } else {
+        asset = pickAsset(rel?.assets);
+      }
       if (asset) break;
     }
     if (!asset || !asset.url) {
+      if (lastStatus === 401) {
+        return res.status(502).type('text/plain').send('GitHub download token is invalid or expired (401).');
+      }
+      if (lastStatus === 403 || lastStatus === 404) {
+        return res.status(502).type('text/plain').send(`GitHub repository access failed (${lastStatus}${lastMessage ? ': ' + lastMessage : ''}). Verify GITHUB_TOKEN has Contents: Read-only on ${spec.owner}/${spec.repo}.`);
+      }
       return res.status(404).type('text/plain').send('Software build not found in release assets.');
     }
     const assetApiRes = await fetch(asset.url, {

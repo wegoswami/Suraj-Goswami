@@ -40,23 +40,45 @@ function getGhHeaders(token, accept = 'application/vnd.github+json') {
   };
 }
 
+function pickAssetFromList(assets, spec) {
+  if (!Array.isArray(assets)) return null;
+  return (
+    assets.find((a) => a && a.name === spec.filename) ||
+    assets.find((a) => a && typeof a.name === 'string' && a.name.toLowerCase().endsWith(spec.ext)) ||
+    null
+  );
+}
+
 async function resolvePrivateAsset(spec, token) {
   const urls = [
     `https://api.github.com/repos/${spec.owner}/${spec.repo}/releases/tags/${spec.tag}`,
     `https://api.github.com/repos/${spec.owner}/${spec.repo}/releases/latest`,
+    `https://api.github.com/repos/${spec.owner}/${spec.repo}/releases?per_page=10`,
   ];
+
+  let lastStatus = 0;
+  let lastMessage = '';
 
   for (const apiUrl of urls) {
     const relRes = await fetch(apiUrl, { headers: getGhHeaders(token) });
-    if (!relRes.ok) continue;
-    const rel = await relRes.json().catch(() => null);
-    const assets = Array.isArray(rel?.assets) ? rel.assets : [];
-    const exact = assets.find((a) => a && a.name === spec.filename);
-    if (exact) return exact;
-    const byExt = assets.find((a) => a && typeof a.name === 'string' && a.name.toLowerCase().endsWith(spec.ext));
-    if (byExt) return byExt;
+    if (!relRes.ok) {
+      lastStatus = relRes.status;
+      const errBody = await relRes.json().catch(() => null);
+      if (errBody && errBody.message) lastMessage = String(errBody.message);
+      continue;
+    }
+    const data = await relRes.json().catch(() => null);
+    if (Array.isArray(data)) {
+      for (const rel of data) {
+        const match = pickAssetFromList(rel?.assets, spec);
+        if (match) return { asset: match, errorStatus: 0, errorMessage: '' };
+      }
+    } else if (data && typeof data === 'object') {
+      const match = pickAssetFromList(data.assets, spec);
+      if (match) return { asset: match, errorStatus: 0, errorMessage: '' };
+    }
   }
-  return null;
+  return { asset: null, errorStatus: lastStatus, errorMessage: lastMessage };
 }
 
 export async function onRequestGet({ request, env }) {
@@ -71,7 +93,7 @@ export async function onRequestGet({ request, env }) {
     });
   }
 
-  const token = String(env?.GITHUB_TOKEN || '').trim();
+  const token = String(env?.GITHUB_TOKEN || '').trim().replace(/^["']|["']$/g, '');
   if (!token) {
     return new Response(
       'Server download token (GITHUB_TOKEN) is not configured yet. Please contact support on WhatsApp: https://wa.me/917289056643',
@@ -80,11 +102,23 @@ export async function onRequestGet({ request, env }) {
   }
 
   try {
-    const asset = await resolvePrivateAsset(spec, token);
+    const { asset, errorStatus, errorMessage } = await resolvePrivateAsset(spec, token);
     if (!asset || !asset.url) {
+      if (errorStatus === 401) {
+        return new Response(
+          'GitHub download token is invalid or expired (401). Please update GITHUB_TOKEN in Cloudflare Secrets with a valid Read-only token.',
+          { status: 502, headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' } }
+        );
+      }
+      if (errorStatus === 403 || errorStatus === 404) {
+        return new Response(
+          `GitHub repository access failed (${errorStatus}${errorMessage ? ': ' + errorMessage : ''}). Verify GITHUB_TOKEN has Contents: Read-only on ${spec.owner}/${spec.repo}.`,
+          { status: 502, headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' } }
+        );
+      }
       return new Response(
         'Software build not found in release assets. Contact WhatsApp: https://wa.me/917289056643',
-        { status: 404, headers: { 'Content-Type': 'text/plain; charset=utf-8' } }
+        { status: 404, headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' } }
       );
     }
 
@@ -107,7 +141,7 @@ export async function onRequestGet({ request, env }) {
     if (!upstreamRes.ok) {
       return new Response(
         `Download temporarily unavailable (HTTP ${upstreamRes.status}). Contact WhatsApp: https://wa.me/917289056643`,
-        { status: 502, headers: { 'Content-Type': 'text/plain; charset=utf-8' } }
+        { status: 502, headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' } }
       );
     }
 
