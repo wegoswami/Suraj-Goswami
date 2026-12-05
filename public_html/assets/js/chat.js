@@ -247,7 +247,7 @@
     <div class="sgd-chips" id="sgd-chat-chips">
       <button type="button" class="sgd-chip" data-q="pricing">💰 Pricing</button>
       <button type="button" class="sgd-chip" data-q="readymade">🌐 24h Website</button>
-      <button type="button" class="sgd-chip" data-q="earthvasi">🤖 EarthVasi</button>
+      <button type="button" class="sgd-chip" data-q="earthvasi">📹 EarthVasi</button>
       <button type="button" class="sgd-chip" data-q="payment">💳 Pay / Advance</button>
       <button type="button" class="sgd-chip" data-q="whatsapp">📲 WhatsApp Suraj</button>
     </div>
@@ -295,8 +295,8 @@
     if (q.includes('readymade') || q.includes('24h') || q.includes('template')) {
       return `Ready-Made Websites sirf 24 ghante mein live ho jati hain (<strong>₹4,999 – ₹8,999</strong>), aur <strong>SurajRank Pro Theme</strong> <strong>₹1,999</strong> mein instant ZIP milti hai.<br><br><a href="${prefix}ready-made-websites.html">Templates Dekhein →</a>`;
     }
-    if (q.includes('earthvasi') || q.includes('ai')) {
-      return `<strong>EarthVasi</strong> hamara offline-first PC &amp; Android AI assistant hai (Hindi, English, Hinglish, 35 characters). Live website: <a href="https://earthvasi.com/" target="_blank" rel="noopener">earthvasi.com ↗</a>`;
+    if (q.includes('earthvasi') || q.includes('video chat')) {
+      return `<strong>EarthVasi</strong> hamara global random video chat platform hai — 50+ countries mein under 3 seconds instant connect, Friends &amp; Rooms, 50 Boost Tokens, AI safety moderation, Android APK aur instant UPI / PayPal gifting ke saath! Live dekhein: <a href="https://earthvasi.com/" target="_blank" rel="noopener">earthvasi.com ↗</a>`;
     }
     if (q.includes('payment') || q.includes('pay') || q.includes('advance') || q.includes('upi') || q.includes('razorpay')) {
       return `Aap 50% advance ya full payment UPI / Razorpay se kar sakte hain. Payment ke baad order slip seedhe Suraj ke WhatsApp par receive hoti hai.<br><br><a href="${prefix}payment.html">Payment Page Kholein →</a>`;

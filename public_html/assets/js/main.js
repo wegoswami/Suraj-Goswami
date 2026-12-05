@@ -392,20 +392,20 @@ document.addEventListener('DOMContentLoaded', () => {
       estKey: 'custom'
     },
     earthvasi: {
-      img: 'assets/images/earthvasi-preview.jpg',
-      alt: 'EarthVasi PC and Android AI Assistant UI preview',
-      tag: 'OWN PRODUCT · PC & ANDROID AI',
+      img: 'assets/images/earthvasi_video_chat_1796465775347.jpg',
+      alt: 'EarthVasi Random Video Chat and Live Gifting platform UI',
+      tag: 'OWN PRODUCT · RANDOM VIDEO CHAT',
       urlText: 'earthvasi.com',
       urlHref: 'https://earthvasi.com/',
-      title: 'EarthVasi — Offline-First Hindi, English & Hinglish AI Assistant',
-      desc: 'Friendly animated companion across 35 characters on Windows and Android. Handles reminders, expenses, PC cleanup, live news, and screen agent tasks.',
-      spec1Label: 'Characters',
-      spec1Val: '35 Animated',
-      spec2Label: 'Languages',
-      spec2Val: 'HI / EN / Hinglish',
-      spec3Label: 'Plans',
-      spec3Val: 'Free · ₹399/mo',
-      estKey: 'ai'
+      title: 'EarthVasi — Random Video Chat & Instant UPI/PayPal Gifting',
+      desc: 'Connect face-to-face with genuine people across 50+ countries in under 3 seconds (2M+ connections). Features Friends & Rooms, 50 Boost Tokens, AI safety moderation, Android APK, and instant UPI / PayPal gifts.',
+      spec1Label: 'Match Speed',
+      spec1Val: 'Under 3 Sec',
+      spec2Label: 'Global Reach',
+      spec2Val: '50+ Countries',
+      spec3Label: 'Gifting & Safety',
+      spec3Val: 'UPI · AI Mod',
+      estKey: 'custom'
     },
     seo: {
       img: 'assets/images/clinic-preview.jpg',
@@ -520,22 +520,22 @@ document.addEventListener('DOMContentLoaded', () => {
   /* 3. Interactive Case Study Modal Drawer */
   const CASE_STUDIES = {
     earthvasi: {
-      category: 'Own Product · Windows & Android AI',
-      title: 'EarthVasi — Personal AI Assistant',
+      category: 'Own Product · Web & Android Random Video Chat',
+      title: 'EarthVasi — Random Video Chat',
       urlLabel: 'https://earthvasi.com/',
       url: 'https://earthvasi.com/',
-      secondaryLabel: 'AI Tools & Showcase',
-      secondaryUrl: 'ai-tools.html',
-      summary: 'Built from the ground up in Gaya, Bihar as an offline-first animated desktop and Android companion supporting Hindi, English, and Hinglish natural speech.',
+      secondaryLabel: 'All Live Projects',
+      secondaryUrl: 'portfolio.html',
+      summary: 'Random video chat and social discovery platform connecting genuine people face-to-face across 50+ countries in under 3 seconds (2M+ connections made). Built with Friends & My Rooms, 50 Boost Tokens reward, AI-powered safety moderation, Android APK, and instant direct gifting via UPI & PayPal.',
       deliverables: [
-        '35 animated companion character states',
-        'Offline reminders, notes & expense tracker',
-        'Windows 1-word cleaner & self-repair',
-        'Premium tier with live news & screen agent',
-        'Zero external API setup required for users',
-        'Free ₹0 plan & ₹399/mo or ₹2,999/yr Premium'
+        'Instant random video match in under 3 seconds across 50+ countries',
+        'Friends, Chats, My Rooms, Search & Notifications',
+        'First video chat reward: 50 Boost Tokens to feature profile',
+        'Direct UPI (PhonePe / GPay) & PayPal instant gifting (₹50–₹1000+)',
+        'AI-powered real-time safety moderation, SSL & verified profiles',
+        'Responsive Web platform + Android APK download'
       ],
-      estPreset: 'ai'
+      estPreset: 'custom'
     },
     archana_site: {
       category: 'Client Project · Healthcare Web Design',
