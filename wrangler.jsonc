@@ -8,5 +8,11 @@
     "binding": "ASSETS",
     "html_handling": "none",
     "not_found_handling": "404-page"
-  }
+  },
+  "kv_namespaces": [
+    {
+      "binding": "SGD_ORDERS",
+      "id": "e84067bba5f34aa7ac24a7814d5c49c2"
+    }
+  ]
 }

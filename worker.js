@@ -86,13 +86,33 @@ export default {
 
     // ─── Static Assets via Cloudflare ASSETS Binding ─────────
     if (env && env.ASSETS && typeof env.ASSETS.fetch === 'function') {
+      const fetchAsset = (targetPath) => {
+        const targetUrl = new URL(targetPath + url.search, url.origin);
+        return env.ASSETS.fetch(
+          new Request(targetUrl.toString(), {
+            method: method === 'HEAD' ? 'HEAD' : 'GET',
+            headers: request.headers,
+          })
+        );
+      };
+
+      if (pathname === '/' || pathname === '') {
+        return fetchAsset('/index.html');
+      }
+
+      if (pathname.endsWith('/')) {
+        const dirRes = await fetchAsset(pathname + 'index.html');
+        if (dirRes.status !== 404) return dirRes;
+        const cleanHtmlRes = await fetchAsset(cleanPath + '.html');
+        if (cleanHtmlRes.status !== 404) return cleanHtmlRes;
+      }
+
       const res = await env.ASSETS.fetch(request);
-      if (res.status === 404 && !pathname.includes('.') && pathname !== '/') {
-        const htmlUrl = new URL(cleanPath + '.html' + url.search, url.origin);
-        const htmlRes = await env.ASSETS.fetch(new Request(htmlUrl.toString(), request));
-        if (htmlRes.status !== 404) {
-          return htmlRes;
-        }
+      if (res.status === 404 && !pathname.includes('.')) {
+        const htmlRes = await fetchAsset(cleanPath + '.html');
+        if (htmlRes.status !== 404) return htmlRes;
+        const idxRes = await fetchAsset(cleanPath + '/index.html');
+        if (idxRes.status !== 404) return idxRes;
       }
       return res;
     }
